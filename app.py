@@ -7,6 +7,9 @@ import pandas as pd
 import streamlit as st
 import torch
 from PIL import Image
+import cv2
+import time
+import numpy as np
 
 # Inicjalizacja zmiennej do przechowywania logów.
 if 'debug_text' not in st.session_state:
@@ -29,6 +32,72 @@ def writeDebug():
         if i < len(parts) - 1 and len(datatables) > 0:
             table_log.write(datatables[i])
 
+def print_video_statistics(
+    statistics, 
+    video_fps, 
+    frame_no, 
+    frame_count, 
+    mean_frame_time, 
+    max_frame_time, 
+    min_frame_time, 
+    current_fps, 
+    one_percent_low, 
+    point_one_percent_low
+):
+    print_text = f"""Video statistics:
+Video FPS: {video_fps}
+Frame: {frame_no}/{frame_count} ({frame_no/frame_count*100}%)
+Mean frame processing time: {mean_frame_time*1000} ms
+Max frame processing time: {max_frame_time*1000} ms
+Min frame processing time: {min_frame_time*1000} ms
+Current processing FPS: {current_fps}
+1% low: {one_percent_low} FPS
+0.1% low: {point_one_percent_low} FPS
+{current_fps/video_fps}x real time
+"""
+    statistics.text(print_text)
+
+frame_times = []
+
+def calculate_stats(frame_time):
+    global frame_times
+    frame_times.append(frame_time)
+    
+    max_frames = 5000;
+
+    if len(frame_times) > max_frames:
+        frame_times = frame_times[-max_frames:]
+
+    mean_frame_time = sum(frame_times) / len(frame_times)
+    max_frame_time = max(frame_times)
+    min_frame_time = min(frame_times)
+    current_fps = 1 / mean_frame_time
+
+    sorted_frame_times = sorted(frame_times)
+    one_percent_probes = sorted_frame_times[-int(len(sorted_frame_times) * 0.01):]
+    point_one_percent_probes = sorted_frame_times[-int(len(sorted_frame_times) * 0.001):]
+
+    #print("Sorted frame times:", sorted_frame_times)
+    #print("One percent probes:", one_percent_probes)
+    #print("Point one percent probes:", point_one_percent_probes)
+
+    try:
+        one_percent_low = 1 / (sum(one_percent_probes) / len(one_percent_probes))
+    except ZeroDivisionError:
+        one_percent_low = 0
+
+    try:
+        point_one_percent_low = 1 / (sum(point_one_percent_probes) / len(point_one_percent_probes))
+    except ZeroDivisionError:
+        point_one_percent_low = 0
+
+    return mean_frame_time, max_frame_time, min_frame_time, current_fps, one_percent_low, point_one_percent_low
+
+def video_processing_callback(frame):
+    pred = model(frame)
+    pred.render()  # render bbox in image
+    for im in pred.ims:
+        return Image.fromarray(im)
 
 def redirectModel(model, device):
     if torch.cuda.is_available():
@@ -131,13 +200,63 @@ def imageInput(device, src):
 
 
 def videoInput(device, src):
-    st.write("Not supported yet")
+    global model
+    datatables.clear()
+    st.session_state.debug_text = '------Debug log------  \n  '
+    st.session_state.debug_text += 'Entering videoInput function.  \n  '
+    writeDebug()
+
+    if src == 'Wrzuć swoje dane':
+        video_file = st.file_uploader("Wrzuć film", type=['mp4', 'avi', 'mov', 'mpeg'])
+        col1 = st.columns(1)
+        if video_file is not None:
+            st.session_state.debug_text += f'Video file loaded: {video_file.name}  \n  '
+            writeDebug()
+
+            ts = datetime.timestamp(datetime.now())
+            videopath = os.path.join('data/uploads', str(ts) + video_file.name)
+            with open(videopath, mode="wb") as f:
+                f.write(video_file.getbuffer())
+            st.session_state.debug_text += f'Video saved at: {videopath}  \n  '
+            writeDebug()
+
+            model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
+            st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
+            writeDebug()
+            redirectModel(model, device)
+            statistics = st.empty()
+            frame_holder = st.empty()
+            
+            video_stream = cv2.VideoCapture(videopath)
+            fps = video_stream.get(cv2.CAP_PROP_FPS)
+            frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
+
+
+            frame_no = 0
+            while video_stream.isOpened():
+                ret, frame = video_stream.read()
+                if ret:
+                    start_time = time.time()
+                    frame = video_processing_callback(frame)
+                    stop_time = time.time()
+                    frame = cv2.cvtColor(np.array(frame), cv2.COLOR_RGB2BGR)
+                    frame_holder.image(frame)
+                    frame_no += 1
+                    
+                    mean_frame_time, max_frame_time, min_frame_time, current_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
+                    print_video_statistics(statistics, fps, frame_no, frame_count, mean_frame_time, max_frame_time, min_frame_time, current_fps, one_percent_low, point_one_percent_low)
+                else:
+                    break
+
+
+    elif src == 'Dane testowe':
+        st.write('Not implemented yet.')
 
 
 def main():
     st.sidebar.title('Opcje')
     datasrc = st.sidebar.radio("Wybierz źródło", ['Dane testowe', 'Wrzuć swoje dane'])
-    option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film'], disabled=True)
+    option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film'], disabled=False)
     if torch.cuda.is_available():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=False, index=1)
     else:
