@@ -41,19 +41,22 @@ def print_video_statistics(
     max_frame_time, 
     min_frame_time, 
     current_fps, 
+    average_fps,
     one_percent_low, 
     point_one_percent_low
 ):
     print_text = f"""Video statistics:
-Video FPS: {video_fps}
-Frame: {frame_no}/{frame_count} ({frame_no/frame_count*100}%)
-Mean frame processing time: {mean_frame_time*1000} ms
-Max frame processing time: {max_frame_time*1000} ms
-Min frame processing time: {min_frame_time*1000} ms
-Current processing FPS: {current_fps}
-1% low: {one_percent_low} FPS
-0.1% low: {point_one_percent_low} FPS
-{current_fps/video_fps}x real time
+Using {"CPU" if not torch.cuda.is_available() else "GPU"}
+Video FPS: {round(video_fps,2)}
+Frame: {frame_no}/{frame_count} ({round(frame_no/frame_count*100,2)}%)
+Mean frame processing time: {round(mean_frame_time*1000,2)} ms
+Max frame processing time: {round(max_frame_time*1000,2)} ms
+Min frame processing time: {round(min_frame_time*1000,2)} ms
+Current processing FPS: {round(current_fps,2)}
+Average FPS: {round(average_fps,2)}
+1% low: {round(one_percent_low,2)} FPS
+0.1% low: {round(point_one_percent_low,2)} FPS
+{round(average_fps/video_fps,2)}x real time
 """
     statistics.text(print_text)
 
@@ -71,7 +74,8 @@ def calculate_stats(frame_time):
     mean_frame_time = sum(frame_times) / len(frame_times)
     max_frame_time = max(frame_times)
     min_frame_time = min(frame_times)
-    current_fps = 1 / mean_frame_time
+    current_fps = 1 / frame_time
+    average_fps = 1 / mean_frame_time
 
     sorted_frame_times = sorted(frame_times)
     one_percent_probes = sorted_frame_times[-int(len(sorted_frame_times) * 0.01):]
@@ -91,7 +95,7 @@ def calculate_stats(frame_time):
     except ZeroDivisionError:
         point_one_percent_low = 0
 
-    return mean_frame_time, max_frame_time, min_frame_time, current_fps, one_percent_low, point_one_percent_low
+    return mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low
 
 def video_processing_callback(frame):
     pred = model(frame)
@@ -243,8 +247,8 @@ def videoInput(device, src):
                     frame_holder.image(frame)
                     frame_no += 1
                     
-                    mean_frame_time, max_frame_time, min_frame_time, current_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
-                    print_video_statistics(statistics, fps, frame_no, frame_count, mean_frame_time, max_frame_time, min_frame_time, current_fps, one_percent_low, point_one_percent_low)
+                    mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
+                    print_video_statistics(statistics, fps, frame_no, frame_count, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low)
                 else:
                     break
 
