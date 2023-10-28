@@ -37,6 +37,7 @@ def print_video_statistics(
     video_fps, 
     frame_no, 
     frame_count, 
+    skipped_frames,
     mean_frame_time, 
     max_frame_time, 
     min_frame_time, 
@@ -49,6 +50,7 @@ def print_video_statistics(
 Using {"CPU" if not torch.cuda.is_available() else "GPU"}
 Video FPS: {round(video_fps,2)}
 Frame: {frame_no}/{frame_count} ({round(frame_no/frame_count*100,2)}%)
+Skipped frames: {skipped_frames} ({round(skipped_frames/frame_count*100,2)}%)
 Mean frame processing time: {round(mean_frame_time*1000,2)} ms
 Max frame processing time: {round(max_frame_time*1000,2)} ms
 Min frame processing time: {round(min_frame_time*1000,2)} ms
@@ -235,11 +237,25 @@ def videoInput(device, src):
             fps = video_stream.get(cv2.CAP_PROP_FPS)
             frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
 
+            frame_skip_rate = 6
+            skipped_frames = 0
 
             frame_no = 0
+            frame_time_limit = 1 / fps
             while video_stream.isOpened():
+                start_frame_processing_time = time.time()
                 ret, frame = video_stream.read()
                 if ret:
+                    try:
+                        if frame_no % frame_skip_rate != 0:
+                            frame_no += 1
+                            skipped_frames += 1
+                            stop_frame_processing_time = time.time()
+
+                            time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
+                            continue
+                    except Exception as e:
+                        pass # ignore it because frame_skip_rate is 0
                     start_time = time.time()
                     frame = video_processing_callback(frame)
                     stop_time = time.time()
@@ -248,9 +264,17 @@ def videoInput(device, src):
                     frame_no += 1
                     
                     mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
-                    print_video_statistics(statistics, fps, frame_no, frame_count, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low)
+                    print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low)
                 else:
                     break
+
+                stop_frame_processing_time = time.time()
+
+                # if processing is faster than real video frame time wait for a while
+                if stop_frame_processing_time - start_frame_processing_time < frame_time_limit:
+                    time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
+                
+                
 
 
     elif src == 'Dane testowe':
