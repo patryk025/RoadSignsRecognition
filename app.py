@@ -237,7 +237,10 @@ def videoInput(device, src):
             fps = video_stream.get(cv2.CAP_PROP_FPS)
             frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
 
-            frame_skip_rate = 6
+            if device != 'cuda':
+                frame_skip_rate = 6
+            else:
+                frame_skip_rate = 0
             skipped_frames = 0
 
             frame_no = 0
