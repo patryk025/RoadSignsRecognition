@@ -11,7 +11,6 @@ class ACGAN:
             m.bias.data.fill_(0)
 
     def check_device(self):
-        print(f"ACGAN is on cuda: {next(self.parameters()).is_cuda}")
         print(f"Generator is on cuda: {next(self.Generator.parameters()).is_cuda}")
         print(f"Discriminator is on cuda: {next(self.Discriminator.parameters()).is_cuda}")
 
@@ -132,7 +131,7 @@ class ACGAN:
             )            
             self.tconv3 = nn.Sequential(
                 nn.ConvTranspose2d(96, 3, kernel_size=5, stride=2, bias=False),
-                nn.Tanh(inplace=True)
+                nn.Tanh()
             )
 
         def forward(self, input):
@@ -224,11 +223,13 @@ class ACGAN:
         self.std_dev = 0.02
 
         if torch.cuda.is_available():
-            print("CUDA is available. Training on GPU...")
-            self.cuda()
+            print("CUDA is available. Moving to GPU...")
+            self.Discriminator.cuda()
+            self.Generator.cuda()
         else:
-            print("CUDA is not available. Training on CPU...")
-            self.cpu()
+            print("CUDA is not available. Moving to CPU...")
+            self.Discriminator.cpu()
+            self.Generator.cpu()
         
         self.check_device()
 
