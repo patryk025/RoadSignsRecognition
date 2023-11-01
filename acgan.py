@@ -10,6 +10,11 @@ class ACGAN:
             m.weight.data.normal_(1.0, self.std_dev)
             m.bias.data.fill_(0)
 
+    def check_device(self):
+        print(f"ACGAN is on cuda: {next(self.parameters()).is_cuda}")
+        print(f"Generator is on cuda: {next(self.Generator.parameters()).is_cuda}")
+        print(f"Discriminator is on cuda: {next(self.Discriminator.parameters()).is_cuda}")
+
     class Generator_ImageNet(nn.Module):
         def __init__(self, z_dim=110):
             super().__init__()
@@ -217,6 +222,21 @@ class ACGAN:
         self.dis_optimizer = torch.optim.Adam(self.Discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
 
         self.std_dev = 0.02
+
+        if torch.cuda.is_available():
+            print("CUDA is available. Training on GPU...")
+            self.cuda()
+        else:
+            print("CUDA is not available. Training on CPU...")
+            self.cpu()
+        
+        self.check_device()
+
+    def train(self, epochs=1, batch_size=128, max_iter=100000, dataloader=None, num_workers=4):        
+        total_iterations = 0
+        for epoch in range(epochs):
+            for i, (data, labels) in enumerate(dataloader):
+                total_iterations += 1
 
     """
     def generator_loss(self, ...):
