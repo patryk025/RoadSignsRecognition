@@ -2,6 +2,14 @@ import torch
 import torch.nn as nn
 
 class ACGAN:
+    def weights_init(self, m):
+        classname = m.__class__.__name__
+        if classname.find('Conv') != -1:
+            m.weight.data.normal_(0.0, self.std_dev)
+        elif classname.find('BatchNorm') != -1:
+            m.weight.data.normal_(1.0, self.std_dev)
+            m.bias.data.fill_(0)
+
     class Generator_ImageNet(nn.Module):
         def __init__(self, z_dim=110):
             super().__init__()
@@ -27,8 +35,9 @@ class ACGAN:
                 nn.Tanh(inplace=True)
             )
 
-        def forward(self, z):
-            x = self.fc(z)
+        def forward(self, input):
+            input = input.view(-1, self.z_dim)
+            x = self.fc(input)
             x = self.tconv1(x)
             x = self.tconv2(x)
             x = self.tconv3(x)
@@ -36,7 +45,7 @@ class ACGAN:
             return x
         
     class Discriminator_ImageNet(nn.Module):
-        def __init__(self, image_dim=(32, 32, 3), n_classes=11):
+        def __init__(self, image_dim=(128, 128, 3), n_classes=11):
             super().__init__()
             self.image_dim = image_dim
 
@@ -84,17 +93,21 @@ class ACGAN:
             self.fc_dis_class = nn.Linear(13*13*512, n_classes)
 
             self.fc_dis_real_fake = nn.Linear(13*13*512, 1)
+
+            self.sigmoid = nn.Sigmoid()
+
+            self.softmax = nn.Softmax()
         
-        def forward(self, x):
-            x = self.conv1(x)
+        def forward(self, input):
+            x = self.conv1(input)
             x = self.conv2(x)
             x = self.conv3(x)
             x = self.conv4(x)
             x = self.conv5(x)
             x = self.conv6(x)
             x = x.view(-1, 13*13*512)
-            class_pred = nn.Softmax(self.fc_dis_class(x))
-            real_fake_pred = nn.Sigmoid(self.fc_dis_real_fake(x))
+            class_pred = self.softmax(self.fc_dis_class(x))
+            real_fake_pred = self.sigmoid(self.fc_dis_real_fake(x))
             return class_pred, real_fake_pred
 
     class Generator_CIFAR_10(nn.Module):
@@ -117,8 +130,9 @@ class ACGAN:
                 nn.Tanh(inplace=True)
             )
 
-        def forward(self, z):
-            x = self.fc(z)
+        def forward(self, input):
+            input = input.view(-1, self.z_dim)
+            x = self.fc(input)
             x = self.tconv1(x)
             x = self.tconv2(x)
             x = self.tconv3(x)
@@ -173,24 +187,36 @@ class ACGAN:
             self.fc_dis_class = nn.Linear(4*4*512, n_classes)
 
             self.fc_dis_real_fake = nn.Linear(4*4*512, 1)
+
+            self.sigmoid = nn.Sigmoid()
+
+            self.softmax = nn.Softmax()
         
-        def forward(self, x):
-            x = self.conv1(x)
+        def forward(self, input):
+            x = self.conv1(input)
             x = self.conv2(x)
             x = self.conv3(x)
             x = self.conv4(x)
             x = self.conv5(x)
             x = self.conv6(x)
             x = x.view(-1, 4*4*512)
-            class_pred = nn.Softmax(self.fc_dis_class(x))
-            real_fake_pred = nn.Sigmoid(self.fc_dis_real_fake(x))
+            class_pred = self.softmax(self.fc_dis_class(x))
+            real_fake_pred = self.sigmoid(self.fc_dis_real_fake(x))
             return class_pred, real_fake_pred
 
-    def __init__(self):
-        self.generator = self.Generator()
-        self.discriminator = self.Discriminator()
-        self.gen_optimizer = torch.optim.Adam(self.generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
-        self.dis_optimizer = torch.optim.Adam(self.discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+    def __init__(self, size="small", z_dim=110, n_classes=10):
+        super().__init__()
+        self.size = size
+        if size == "big":
+            self.Generator = self.Generator_ImageNet(z_dim=z_dim)
+            self.Discriminator = self.Discriminator_ImageNet(n_classes=n_classes)
+        elif size == "small":
+            self.Generator = self.Generator_CIFAR_10(z_dim=z_dim)
+            self.Discriminator = self.Discriminator_CIFAR_10(n_classes=n_classes)
+        self.gen_optimizer = torch.optim.Adam(self.Generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+        self.dis_optimizer = torch.optim.Adam(self.Discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+
+        self.std_dev = 0.02
 
     """
     def generator_loss(self, ...):
