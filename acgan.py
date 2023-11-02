@@ -1,5 +1,7 @@
 import torch
 import torch.nn as nn
+import os
+import numpy as np
 
 class ACGAN:
     def weights_init(self, m):
@@ -11,8 +13,8 @@ class ACGAN:
             m.bias.data.fill_(0)
 
     def check_device(self):
-        print(f"Generator is on cuda: {next(self.Generator.parameters()).is_cuda}")
-        print(f"Discriminator is on cuda: {next(self.Discriminator.parameters()).is_cuda}")
+        print(f"Generator is on CUDA: {next(self.Generator.parameters()).is_cuda}")
+        print(f"Discriminator is on CUDA: {next(self.Discriminator.parameters()).is_cuda}")
 
     class Generator_ImageNet(nn.Module):
         def __init__(self, z_dim=110):
@@ -226,23 +228,198 @@ class ACGAN:
             print("CUDA is available. Moving to GPU...")
             self.Discriminator.cuda()
             self.Generator.cuda()
+            self.cuda = True
         else:
             print("CUDA is not available. Moving to CPU...")
             self.Discriminator.cpu()
             self.Generator.cpu()
+            self.cuda = False
         
         self.check_device()
 
-    def train(self, epochs=1, batch_size=128, max_iter=100000, dataloader=None, num_workers=4):        
-        total_iterations = 0
+        # loss functions 
+        self.criterion_source = nn.BCELoss()
+        self.criterion_class = nn.NLLLoss()
+
+    def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
+        if dataloaders is None:
+            print("No dataloader provided. Aborting...")
+            return
+        
+        train_dataloader, val_dataloader, test_dataloader = None, None, None
+
+        if len(dataloaders) == 3:
+            train_dataloader, val_dataloader, test_dataloader = dataloaders
+        elif len(dataloaders) == 2:
+            train_dataloader, test_dataloader = dataloaders
+        else:
+            train_dataloader = dataloaders
+        
+        self.save_dir = save_dir
+        
+        if self.save_dir is None:
+            self.save_dir = os.getcwd() + "/saved_models"
+
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
+
+        self.Discriminator.apply(self.init_weights)
+        self.Generator.apply(self.init_weights)
+
+        all_loss_G = 0
+        all_loss_D = 0
+        all_loss_A1 = 0
+        all_loss_A2 = 0
+
         for epoch in range(epochs):
-            for i, (data, labels) in enumerate(dataloader):
-                total_iterations += 1
+            for i, (data, labels) in enumerate(train_dataloader):
+                if self.total_iterations > max_iter:
+                    print("Max iterations reached. Finishing training and saving models...")
+                    self.save_models()
+                    return
+                elif epoch > epochs:
+                    print("Max epochs reached. Finishing training and saving models...")
+                    self.save_models()
+                    return
 
-    """
-    def generator_loss(self, ...):
-        # ...
+                if self.total_iterations % save_interval == 0:
+                    print(f"Saving models at iteration {self.total_iterations}...")
+                    self.save_models()
+                    #TODO: generate images
 
-    def discriminator_loss(self, ...):
-        # ...
-    """
+                self.total_iterations += 1
+
+                batch_size = data.size(0)
+
+                #########################
+                # Step 1: update D model #
+                #########################
+
+                # train discriminator
+                self.Discriminator.zero_grad()
+
+                if self.cuda:
+                    data, labels = data.cuda(), labels.cuda()
+                
+                # clasify data
+                real_pred, real_pred_class = self.Discriminator(data)
+                
+                # calculate discriminator loss
+                errD_source_real = self.criterion_source(real_pred, data)
+                errD_label_real = self.criterion_class(real_pred_class, labels)
+                errD_real = errD_source_real + errD_label_real
+
+                # calculate accuracy
+                acc_label = self.calculate_accuracy(real_pred_class, labels)
+                acc_real = self.calculate_accuracy(real_pred, data)
+
+                # BACKPROPAGATION BABY!!!
+                errD_real.backward()
+
+                D_x = real_pred.data.mean()
+
+                # generator vs discriminator: round 1
+                # random label
+                label = np.random.randint(0, self.n_classes, batch_size)
+
+                # generate noise
+                noise_ = np.random.normal(0, 1, (batch_size, self.z_dim))
+
+                # encode label as one-hot
+                class_one_hot = torch.zeros(batch_size, self.n_classes)
+                class_one_hot[np.arange(batch_size), label] = 1
+
+                # add label to noise
+                noise_[np.arange(batch_size), :self.n_classes] = class_one_hot[np.arange(batch_size)]
+
+                # convert to tensor
+                noise = torch.from_numpy(noise_)
+
+                if self.cuda:
+                    noise = noise.cuda()
+
+                # generate fake data
+                fake_data = self.Generator(noise)
+
+                # create fake source (zeroes)
+                fake_source = torch.zeros(batch_size)
+
+                if self.cuda:
+                    fake_source = fake_source.cuda()
+
+                # create label tensor 
+                fake_label = torch.from_numpy(label)
+
+                if self.cuda:
+                    fake_label = fake_label.cuda()
+
+                # classify fake data
+                fake_pred, fake_pred_class = self.Discriminator(fake_data.detach())
+
+                # calculate generator loss
+                errD_source_fake = self.criterion_source(fake_pred, fake_source)
+                errD_label_fake = self.criterion_class(fake_pred_class, label)
+                errD_fake = errD_source_fake + errD_label_fake
+
+                # AND AGAIN BACKPROPAGATION!!! THIS IS MADNESS? NO, THIS IS SPARTA!!!
+                errD_fake.backward()
+
+                D_G_z1 = fake_pred.data.mean()
+                errD = errD_real + errD_fake
+
+                # update (again) discriminator
+                self.dis_optimizer.step()
+
+                ##########################
+                # Step 2: update G model #
+                ##########################
+
+                # train generator
+                self.Generator.zero_grad()
+
+                # generate tensor with ones
+                real_labels_tensor = torch.ones(batch_size)
+
+                if self.cuda:
+                    real_labels_tensor = real_labels_tensor.cuda()
+                
+                # classify again fake data
+                fake_pred, fake_pred_class = self.Discriminator(fake_data)
+
+                # calculate generator loss
+                errG_source = self.criterion_source(fake_pred, real_labels_tensor)
+                errG_label = self.criterion_class(fake_pred_class, label)
+                errG = errG_source + errG_label
+
+                # AND ONE LAST TIME BACKPROPAGATION
+                errG.backward()
+
+                D_G_z2 = fake_pred.data.mean()
+                self.gen_optimizer.step()
+
+                # calculate average losses
+                all_loss_G += errG.data[0]
+                all_loss_D += errD.data[0]
+                all_loss_A1 += acc_real
+                all_loss_A2 += acc_label
+                avg_loss_G = all_loss_G / self.total_iterations
+                avg_loss_D = all_loss_D / self.total_iterations
+                avg_loss_A1 = all_loss_A1 / self.total_iterations
+                avg_loss_A2 = all_loss_A2 / self.total_iterations
+
+                # print progress
+                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {errD.data[0]} ({avg_loss_D}), Loss_G: {errG.data[0]} ({avg_loss_G}), D(x): {D_x}, D(G(z)): {D_G_z1} / {D_G_z2}, Label acc: {acc_real} ({avg_loss_A1}), Class acc: {acc_label} ({avg_loss_A2})")
+
+
+    def calculate_accuracy(self, predictions, labels):
+        _, predicted = torch.max(predictions, 1)
+
+        correct = (predicted == labels).sum().item()
+        total = labels.size(0)
+
+        return correct / total
+
+    def save_models(self):
+        # save generator and discriminator
+        torch.save(self.Generator.state_dict(), f"G_model_{self.total_iterations}.pt")
+        torch.save(self.Discriminator.state_dict(), f"D_model_{self.total_iterations}.pt")
