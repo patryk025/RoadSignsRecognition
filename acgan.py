@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import os
 import numpy as np
+import matplotlib.pyplot as plt
 
 class ACGAN:
     def weights_init(self, m):
@@ -274,6 +275,17 @@ class ACGAN:
         all_loss_A1 = 0
         all_loss_A2 = 0
 
+        fixed_label = np.random.randint(0, self.n_classes, 64)
+        fixed_noise = np.random.normal(0, 1, (64, self.z_dim))
+        
+        class_one_hot = np.zeros((64, self.n_classes))
+        class_one_hot[np.arange(64), fixed_label] = 1
+        
+        fixed_noise[np.arange(64), :self.n_classes] = class_one_hot[np.arange(64)]
+        self.fixed_noise = torch.FloatTensor(fixed_noise)
+        if self.cuda:
+            self.noise = self.noise.cuda()
+
         for epoch in range(epochs):
             self.epoch = epoch
             for i, (data, labels) in enumerate(train_dataloader):
@@ -422,6 +434,25 @@ class ACGAN:
         print("Testing discriminator model...")
         self.validate_model(test_dataloader)
         return
+    
+    def save_generated_images(self):
+        fake_images = self.Generator(self.noise).detach().cpu().numpy()
+
+        fake_images = np.transpose(fake_images, (0, 2, 3, 1))
+
+        fake_images = (fake_images + 1) / 2.0
+
+        fig, axs = plt.subplots(8, 8, figsize=(10, 10))
+        cnt = 0
+        for i in range(8):
+            for j in range(8):
+                axs[i,j].imshow(fake_images[cnt])
+                axs[i,j].axis('off')
+                cnt += 1
+        
+        fig.savefig(f"{self.save_dir}/epoch_{self.epoch}.png")
+        plt.close()
+
 
     def calculate_accuracy(self, predictions, labels):
         _, predicted = torch.max(predictions, 1)
@@ -464,9 +495,6 @@ class ACGAN:
         val_loss_source /= len(dataloader)
         val_loss_label /= len(dataloader)
 
-        self.Generator.train()
-        self.Discriminator.train()
-
         # ignore loss for source, labels are more important for now
         if val_loss_label < self.best_val_loss:
             self.best_val_loss = val_loss_label
@@ -486,6 +514,10 @@ class ACGAN:
                 'metadata': metadata
             }, os.path.join(self.save_dir, 'G_model_best.pth'))
 
+        self.save_generated_images()
+
+        self.Generator.train()
+        self.Discriminator.train()
 
         print(f"Val loss source: {val_loss_source}, val loss label: {val_loss_label}, acc label: {correct_class / total}, acc source: {correct_source / total}")
         return val_loss_source, val_loss_label, correct_class / total, correct_source / total

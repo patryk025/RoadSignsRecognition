@@ -16,3 +16,5 @@ num_of_classes = len(dataset.dataset.classes)
 print("Number of classes:", num_of_classes)
 
 acgan = ACGAN(n_classes=num_of_classes)
+
+acgan.train(epochs=100, max_iter=100000, save_interval=1000, dataloaders=(trainloader, valloader, testloader))
