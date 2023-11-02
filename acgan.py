@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 class ACGAN:
-    def weights_init(self, m):
+    def init_weights(self, m):
         classname = m.__class__.__name__
         if classname.find('Conv') != -1:
             m.weight.data.normal_(0.0, self.std_dev)
@@ -16,6 +16,8 @@ class ACGAN:
     def check_device(self):
         print(f"Generator is on CUDA: {next(self.Generator.parameters()).is_cuda}")
         print(f"Discriminator is on CUDA: {next(self.Discriminator.parameters()).is_cuda}")
+        print(f"Generator optimizer is on CUDA: {self.gen_optimizer.param_groups[0]['params'][0].is_cuda}")
+        print(f"Discriminator optimizer is on CUDA: {self.dis_optimizer.param_groups[0]['params'][0].is_cuda}")
 
     class Generator_ImageNet(nn.Module):
         def __init__(self, z_dim=110):
@@ -39,7 +41,7 @@ class ACGAN:
             )            
             self.tconv4 = nn.Sequential(
                 nn.ConvTranspose2d(192, 3, kernel_size=5, stride=2, bias=False),
-                nn.Tanh(inplace=True)
+                nn.Tanh()
             )
 
         def forward(self, input):
@@ -221,9 +223,7 @@ class ACGAN:
         elif size == "small":
             self.Generator = self.Generator_CIFAR_10(z_dim=z_dim)
             self.Discriminator = self.Discriminator_CIFAR_10(n_classes=n_classes)
-        self.gen_optimizer = torch.optim.Adam(self.Generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
-        self.dis_optimizer = torch.optim.Adam(self.Discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
-
+        
         self.std_dev = 0.02
 
         if torch.cuda.is_available():
@@ -237,6 +237,9 @@ class ACGAN:
             self.Generator.cpu()
             self.cuda = False
         
+        self.gen_optimizer = torch.optim.Adam(self.Generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+        self.dis_optimizer = torch.optim.Adam(self.Discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+
         self.check_device()
 
         # loss functions 
@@ -244,6 +247,7 @@ class ACGAN:
         self.criterion_class = nn.NLLLoss()
 
         self.best_val_loss = float("inf")
+        self.total_iterations = 0
 
     def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
         if dataloaders is None:
@@ -264,8 +268,8 @@ class ACGAN:
         if self.save_dir is None:
             self.save_dir = os.getcwd() + "/saved_models"
 
-        if not os.path.exists(save_dir):
-            os.makedirs(save_dir)
+        if not os.path.exists(self.save_dir):
+            os.makedirs(self.save_dir)
 
         self.Discriminator.apply(self.init_weights)
         self.Generator.apply(self.init_weights)
@@ -276,7 +280,7 @@ class ACGAN:
         all_loss_A2 = 0
 
         fixed_label = np.random.randint(0, self.n_classes, 64)
-        fixed_noise = np.random.normal(0, 1, (64, self.z_dim))
+        fixed_noise = np.random.normal(0, 1, (64, self.Generator.z_dim))
         
         class_one_hot = np.zeros((64, self.n_classes))
         class_one_hot[np.arange(64), fixed_label] = 1
@@ -284,11 +288,14 @@ class ACGAN:
         fixed_noise[np.arange(64), :self.n_classes] = class_one_hot[np.arange(64)]
         self.fixed_noise = torch.FloatTensor(fixed_noise)
         if self.cuda:
-            self.noise = self.noise.cuda()
+            self.fixed_noise = self.fixed_noise.cuda()
 
+        print(f"Starting training for {epochs} epochs...")
         for epoch in range(epochs):
             self.epoch = epoch
+            print(f"Epoch {epoch}/{epochs}")
             for i, (data, labels) in enumerate(train_dataloader):
+                print(f"Batch {i}/{len(train_dataloader)}")
                 if self.total_iterations > max_iter:
                     print("Max iterations reached. Finishing training and saving models...")
                     self.save_models()
@@ -298,7 +305,7 @@ class ACGAN:
                     self.validate_model(test_dataloader)
                     return
 
-                if self.total_iterations % save_interval == 0:
+                if self.total_iterations % save_interval == 0 and self.total_iterations > 0:
                     print(f"Saving models at iteration {self.total_iterations}...")
                     self.save_models()
                     print("Validating discriminator model...")
@@ -319,6 +326,7 @@ class ACGAN:
                     data, labels = data.cuda(), labels.cuda()
                 
                 # clasify data
+                print("Debug train: ", data.shape, labels.shape)
                 real_pred, real_pred_class = self.Discriminator(data)
                 
                 # calculate discriminator loss
@@ -483,6 +491,7 @@ class ACGAN:
                     data, labels = data.cuda(), labels.cuda()
                     real_labels = real_labels.cuda()
 
+                print("Debug: ", data.shape, labels.shape)
                 outputs, classes = self.Discriminator(data)
                 val_loss_source += self.criterion_source(outputs, real_labels).item()
                 val_loss_label += self.criterion_class(classes, labels).item()
@@ -500,7 +509,7 @@ class ACGAN:
             self.best_val_loss = val_loss_label
             metadata = {
                 'n_classes': self.n_classes,
-                'epochs': self.epochs,
+                'epochs': self.epoch,
                 'total_iterations': self.total_iterations
             }
             torch.save({
@@ -525,7 +534,7 @@ class ACGAN:
     def save_models(self):
         metadata = {
             'n_classes': self.n_classes,
-            'epochs': self.epochs,
+            'epochs': self.epoch,
             'total_iterations': self.total_iterations
         }
 
@@ -534,9 +543,9 @@ class ACGAN:
             'model_state_dict': self.Generator.state_dict(),
             'optimizer_state_dict': self.gen_optimizer.state_dict(),
             'metadata': metadata
-        }, os.path.join(self.save_dir, f"G_model_epoch_{self.epochs}_iter_{self.total_iterations}.pt"))
+        }, os.path.join(self.save_dir, f"G_model_epoch_{self.epoch}_iter_{self.total_iterations}.pt"))
         torch.save({
             'model_state_dict': self.Discriminator.state_dict(),
             'optimizer_state_dict': self.dis_optimizer.state_dict(),
             'metadata': metadata
-        }, os.path.join(self.save_dir, f"D_model_epoch_{self.epochs}_iter_{self.total_iterations}.pt"))
+        }, os.path.join(self.save_dir, f"D_model_epoch_{self.epoch}_iter_{self.total_iterations}.pt"))
