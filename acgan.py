@@ -276,16 +276,17 @@ class ACGAN:
                 if self.total_iterations > max_iter:
                     print("Max iterations reached. Finishing training and saving models...")
                     self.save_models()
-                    return
-                elif epoch > epochs:
-                    print("Max epochs reached. Finishing training and saving models...")
-                    self.save_models()
+                    print("Validating discriminator model...")
+                    self.validate_model(val_dataloader)
+                    print("Testing discriminator model...")
+                    self.validate_model(test_dataloader)
                     return
 
                 if self.total_iterations % save_interval == 0:
                     print(f"Saving models at iteration {self.total_iterations}...")
                     self.save_models()
-                    #TODO: generate images
+                    print("Validating discriminator model...")
+                    self.validate_model(val_dataloader)
 
                 self.total_iterations += 1
 
@@ -367,7 +368,7 @@ class ACGAN:
                 D_G_z1 = fake_pred.data.mean()
                 errD = errD_real + errD_fake
 
-                # update (again) discriminator
+                # update discriminator
                 self.dis_optimizer.step()
 
                 ##########################
@@ -383,7 +384,7 @@ class ACGAN:
                 if self.cuda:
                     real_labels_tensor = real_labels_tensor.cuda()
                 
-                # classify again fake data
+                # generator vs discriminator: round 2
                 fake_pred, fake_pred_class = self.Discriminator(fake_data)
 
                 # calculate generator loss
@@ -409,7 +410,14 @@ class ACGAN:
 
                 # print progress
                 print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {errD.data[0]} ({avg_loss_D}), Loss_G: {errG.data[0]} ({avg_loss_G}), D(x): {D_x}, D(G(z)): {D_G_z1} / {D_G_z2}, Label acc: {acc_real} ({avg_loss_A1}), Class acc: {acc_label} ({avg_loss_A2})")
-
+        
+        print("Max epochs reached. Finishing training and saving models...")
+        self.save_models()
+        print("Validating discriminator model...")
+        self.validate_model(val_dataloader)
+        print("Testing discriminator model...")
+        self.validate_model(test_dataloader)
+        return
 
     def calculate_accuracy(self, predictions, labels):
         _, predicted = torch.max(predictions, 1)
@@ -418,6 +426,39 @@ class ACGAN:
         total = labels.size(0)
 
         return correct / total
+    
+    def validate_model(self, dataloader):
+        self.Generator.eval()
+        self.Discriminator.eval()
+
+        val_loss_source = 0
+        val_loss_label = 0
+        correct_class = 0
+        correct_source = 0
+        total = 0
+
+        with torch.no_grad():
+            for i, (data, labels) in enumerate(dataloader):
+                if self.cuda:
+                    data, labels = data.cuda(), labels.cuda()
+
+                outputs, classes = self.Discriminator(data)
+                val_loss_source += self.criterion_source(outputs, data).item()
+                val_loss_label += self.criterion_class(classes, labels).item()
+                _, predicted_class = classes.max(1)
+                _, predicted_source = outputs.max(1)
+                total += labels.size(0)
+                correct_class += predicted_class.eq(labels).sum().item()
+                correct_source += predicted_source.eq(data).sum().item()
+
+        val_loss_source /= len(dataloader)
+        val_loss_label /= len(dataloader)
+
+        self.Generator.train()
+        self.Discriminator.train()
+
+        print(f"Val loss source: {val_loss_source}, val loss label: {val_loss_label}, acc label: {correct_class / total}, acc source: {correct_source / total}")
+        return val_loss_source, val_loss_label, correct_class / total, correct_source / total
 
     def save_models(self):
         # save generator and discriminator
