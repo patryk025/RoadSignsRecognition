@@ -241,6 +241,8 @@ class ACGAN:
         self.criterion_source = nn.BCELoss()
         self.criterion_class = nn.NLLLoss()
 
+        self.best_val_loss = float("inf")
+
     def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
@@ -431,6 +433,9 @@ class ACGAN:
         self.Generator.eval()
         self.Discriminator.eval()
 
+        self.Generator.zero_grad()
+        self.Discriminator.zero_grad()
+
         val_loss_source = 0
         val_loss_label = 0
         correct_class = 0
@@ -439,17 +444,20 @@ class ACGAN:
 
         with torch.no_grad():
             for i, (data, labels) in enumerate(dataloader):
+                real_labels = torch.ones(data.size(0))
+
                 if self.cuda:
                     data, labels = data.cuda(), labels.cuda()
+                    real_labels = real_labels.cuda()
 
                 outputs, classes = self.Discriminator(data)
-                val_loss_source += self.criterion_source(outputs, data).item()
+                val_loss_source += self.criterion_source(outputs, real_labels).item()
                 val_loss_label += self.criterion_class(classes, labels).item()
                 _, predicted_class = classes.max(1)
                 _, predicted_source = outputs.max(1)
                 total += labels.size(0)
                 correct_class += predicted_class.eq(labels).sum().item()
-                correct_source += predicted_source.eq(data).sum().item()
+                correct_source += predicted_source.eq(real_labels).sum().item()
 
         val_loss_source /= len(dataloader)
         val_loss_label /= len(dataloader)
@@ -457,10 +465,17 @@ class ACGAN:
         self.Generator.train()
         self.Discriminator.train()
 
+        # ignore loss for source, labels are more important for now
+        if val_loss_label < self.best_val_loss:
+            self.best_val_loss = val_loss_label
+            torch.save(self.Discriminator.state_dict(), os.path.join(self.save_dir, 'D_model_best.pth'))
+            torch.save(self.Generator.state_dict(), os.path.join(self.save_dir, 'G_model_best.pth'))
+
+
         print(f"Val loss source: {val_loss_source}, val loss label: {val_loss_label}, acc label: {correct_class / total}, acc source: {correct_source / total}")
         return val_loss_source, val_loss_label, correct_class / total, correct_source / total
 
     def save_models(self):
         # save generator and discriminator
-        torch.save(self.Generator.state_dict(), f"G_model_{self.total_iterations}.pt")
-        torch.save(self.Discriminator.state_dict(), f"D_model_{self.total_iterations}.pt")
+        torch.save(self.Generator.state_dict(), os.path.join(self.save_dir, f"G_model_{self.total_iterations}.pt"))
+        torch.save(self.Discriminator.state_dict(), os.path.join(self.save_dir, f"D_model_{self.total_iterations}.pt"))
