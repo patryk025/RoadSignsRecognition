@@ -213,6 +213,7 @@ class ACGAN:
     def __init__(self, size="small", z_dim=110, n_classes=10):
         super().__init__()
         self.size = size
+        self.n_classes = n_classes
         if size == "big":
             self.Generator = self.Generator_ImageNet(z_dim=z_dim)
             self.Discriminator = self.Discriminator_ImageNet(n_classes=n_classes)
@@ -274,6 +275,7 @@ class ACGAN:
         all_loss_A2 = 0
 
         for epoch in range(epochs):
+            self.epoch = epoch
             for i, (data, labels) in enumerate(train_dataloader):
                 if self.total_iterations > max_iter:
                     print("Max iterations reached. Finishing training and saving models...")
@@ -468,14 +470,41 @@ class ACGAN:
         # ignore loss for source, labels are more important for now
         if val_loss_label < self.best_val_loss:
             self.best_val_loss = val_loss_label
-            torch.save(self.Discriminator.state_dict(), os.path.join(self.save_dir, 'D_model_best.pth'))
-            torch.save(self.Generator.state_dict(), os.path.join(self.save_dir, 'G_model_best.pth'))
+            metadata = {
+                'n_classes': self.n_classes,
+                'epochs': self.epochs,
+                'total_iterations': self.total_iterations
+            }
+            torch.save({
+                'model_state_dict': self.Discriminator.state_dict(),
+                'optimizer_state_dict': self.dis_optimizer.state_dict(),
+                'metadata': metadata
+            }, os.path.join(self.save_dir, 'D_model_best.pth'))
+            torch.save({
+                'model_state_dict': self.Generator.state_dict(),
+                'optimizer_state_dict': self.gen_optimizer.state_dict(),
+                'metadata': metadata
+            }, os.path.join(self.save_dir, 'G_model_best.pth'))
 
 
         print(f"Val loss source: {val_loss_source}, val loss label: {val_loss_label}, acc label: {correct_class / total}, acc source: {correct_source / total}")
         return val_loss_source, val_loss_label, correct_class / total, correct_source / total
 
     def save_models(self):
+        metadata = {
+            'n_classes': self.n_classes,
+            'epochs': self.epochs,
+            'total_iterations': self.total_iterations
+        }
+
         # save generator and discriminator
-        torch.save(self.Generator.state_dict(), os.path.join(self.save_dir, f"G_model_{self.total_iterations}.pt"))
-        torch.save(self.Discriminator.state_dict(), os.path.join(self.save_dir, f"D_model_{self.total_iterations}.pt"))
+        torch.save({
+            'model_state_dict': self.Generator.state_dict(),
+            'optimizer_state_dict': self.gen_optimizer.state_dict(),
+            'metadata': metadata
+        }, os.path.join(self.save_dir, f"G_model_epoch_{self.epochs}_iter_{self.total_iterations}.pt"))
+        torch.save({
+            'model_state_dict': self.Discriminator.state_dict(),
+            'optimizer_state_dict': self.dis_optimizer.state_dict(),
+            'metadata': metadata
+        }, os.path.join(self.save_dir, f"D_model_epoch_{self.epochs}_iter_{self.total_iterations}.pt"))
