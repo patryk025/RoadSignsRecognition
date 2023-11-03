@@ -223,6 +223,10 @@ class ACGAN:
         elif size == "small":
             self.Generator = self.Generator_CIFAR_10(z_dim=z_dim)
             self.Discriminator = self.Discriminator_CIFAR_10(n_classes=n_classes)
+
+        # loss functions 
+        self.criterion_source = nn.BCELoss()
+        self.criterion_class = nn.NLLLoss()
         
         self.std_dev = 0.02
 
@@ -230,21 +234,21 @@ class ACGAN:
             print("CUDA is available. Moving to GPU...")
             self.Discriminator.cuda()
             self.Generator.cuda()
+            self.criterion_source.cuda()
+            self.criterion_class.cuda()
             self.cuda = True
         else:
             print("CUDA is not available. Moving to CPU...")
             self.Discriminator.cpu()
             self.Generator.cpu()
+            self.criterion_source.cpu()
+            self.criterion_class.cpu()
             self.cuda = False
         
         self.gen_optimizer = torch.optim.Adam(self.Generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
         self.dis_optimizer = torch.optim.Adam(self.Discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
 
         self.check_device()
-
-        # loss functions 
-        self.criterion_source = nn.BCELoss()
-        self.criterion_class = nn.NLLLoss()
 
         self.best_val_loss = float("inf")
         self.total_iterations = 0
