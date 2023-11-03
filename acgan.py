@@ -3,6 +3,7 @@ import torch.nn as nn
 import os
 import numpy as np
 import matplotlib.pyplot as plt
+from torch.utils.tensorboard import SummaryWriter
 
 class ACGAN:
     def init_weights(self, m):
@@ -274,6 +275,8 @@ class ACGAN:
             print("No dataloader provided. Aborting...")
             return
         
+        self.writer = SummaryWriter()
+        
         train_dataloader, val_dataloader, test_dataloader = None, None, None
 
         if len(dataloaders) == 3:
@@ -451,8 +454,16 @@ class ACGAN:
                 avg_loss_A1 = all_loss_A1 / self.total_iterations
                 avg_loss_A2 = all_loss_A2 / self.total_iterations
 
+                self.writer.add_scalar('train/loss/G', errG.item(), self.total_iterations)
+                self.writer.add_scalar('train/loss/D', errD.item(), self.total_iterations)
+                self.writer.add_scalar('train/acc/real_fake', acc_real, self.total_iterations)
+                self.writer.add_scalar('train/acc/label', acc_label, self.total_iterations)
+
+                if self.total_iterations % 50 == 0:
+                    self.writer.flush()
+
                 # print progress
-                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {round(errD.item(), 4)} ({round(avg_loss_D, 4)}), Loss_G: {round(errG.item(), 4)} ({round(avg_loss_G, 4)}), D(x): {round(D_x.item(), 4)}, D(G(z)): {round(D_G_z1.item(), 4)} / {round(D_G_z2.item(), 4)}, Real_false acc: {round(acc_real, 4)} ({round(avg_loss_A1, 4)}), Class acc: {round(acc_label, 4)} ({round(avg_loss_A2, 4)})")
+                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {round(errD.item(), 4)} ({round(avg_loss_D, 4)}), Loss_G: {round(errG.item(), 4)} ({round(avg_loss_G, 4)}), D(x): {round(D_x.item(), 4)}, D(G(z)): {round(D_G_z1.item(), 4)} / {round(D_G_z2.item(), 4)}, Real_fake acc: {round(acc_real, 4)} ({round(avg_loss_A1, 4)}), Class acc: {round(acc_label, 4)} ({round(avg_loss_A2, 4)})")
         
             print(f"Saving models at epoch {self.epoch}...")
             self.save_models()
