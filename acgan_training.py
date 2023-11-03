@@ -10,7 +10,7 @@ def main():
 
     dataset = ACGANDataset(root="../dataset/rozpoznawanie", image_size=128)
 
-    trainloader, valloader, testloader = dataset.loader(batch_size=128, shuffle=True, num_workers=4)
+    trainloader, valloader, testloader = dataset.loader(batch_size=128, shuffle=True, num_workers=2)
 
     num_of_classes = len(dataset.dataset.classes)
 

@@ -403,11 +403,20 @@ class ACGAN:
                 # create label tensor 
                 fake_label = torch.from_numpy(label)
 
+                # little change for Windows
+                fake_label = fake_label.type(torch.LongTensor)
+
                 if self.cuda:
                     fake_label = fake_label.cuda()
 
                 # classify fake data
                 fake_pred_class, fake_pred = self.Discriminator(fake_data.detach())
+                
+                # and again, Windows full of problems
+                fake_pred_class = fake_pred_class.type(torch.FloatTensor)
+
+                if self.cuda:
+                    fake_pred_class = fake_pred_class.cuda()
 
                 # calculate generator loss
                 errD_source_fake = self.criterion_source(fake_pred, fake_source)
@@ -479,7 +488,7 @@ class ACGAN:
         return
     
     def save_generated_images(self):
-        fake_images = self.Generator(self.noise).detach().cpu().numpy()
+        fake_images = self.Generator(self.fixed_noise).detach().cpu().numpy()
 
         fake_images = np.transpose(fake_images, (0, 2, 3, 1))
 
@@ -493,7 +502,7 @@ class ACGAN:
                 axs[i,j].axis('off')
                 cnt += 1
         
-        fig.savefig(f"{self.save_dir}/epoch_{self.epoch}.png")
+        fig.savefig(f"{self.save_dir}/epoch_{self.epoch}_iter_{self.total_iterations}.png")
         plt.close()
 
 
@@ -532,7 +541,7 @@ class ACGAN:
                 val_loss_source += self.criterion_source(outputs, real_labels).item()
                 val_loss_label += self.criterion_class(classes, labels).item()
                 _, predicted_class = classes.max(1)
-                _, predicted_source = outputs.max(1)
+                _, predicted_source = outputs.max(0)
                 total += labels.size(0)
                 correct_class += predicted_class.eq(labels).sum().item()
                 correct_source += predicted_source.eq(real_labels).sum().item()
@@ -563,6 +572,13 @@ class ACGAN:
 
         self.Generator.train()
         self.Discriminator.train()
+
+        self.writer.add_scalar('val/loss/source', val_loss_source, self.total_iterations)
+        self.writer.add_scalar('val/loss/label', val_loss_label, self.total_iterations)
+        self.writer.add_scalar('val/acc/label', correct_class / total, self.total_iterations)
+        self.writer.add_scalar('val/acc/source', correct_source / total, self.total_iterations)
+
+        self.writer.flush()
 
         print(f"Val loss source: {val_loss_source}, val loss label: {val_loss_label}, acc label: {correct_class / total}, acc source: {correct_source / total}")
         return val_loss_source, val_loss_label, correct_class / total, correct_source / total
