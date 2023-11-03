@@ -116,19 +116,12 @@ class ACGAN:
             self.softmax = nn.Softmax(dim=1)
         
         def forward(self, input):
-            print("input.shape: ", input.shape)
             x = self.conv1(input)
-            print("conv1 x.shape: ", x.shape)
             x = self.conv2(x)
-            print("conv2 x.shape: ", x.shape)
             x = self.conv3(x)
-            print("conv3 x.shape: ", x.shape)
             x = self.conv4(x)
-            print("conv4 x.shape: ", x.shape)
             x = self.conv5(x)
-            print("conv5 x.shape: ", x.shape)
             x = self.conv6(x)
-            print("conv6 x.shape: ", x.shape)
             x = x.view(-1, 13*13*512)
             class_pred = self.softmax(self.fc_dis_class(x))
             real_fake_pred = self.sigmoid(self.fc_dis_real_fake(x)).view(-1, 1).squeeze(1)
@@ -365,16 +358,13 @@ class ACGAN:
                     data, labels = data.cuda(), labels.cuda()
                 
                 # clasify data
-                print("Debug train: ", data.shape, labels.shape)
                 real_pred_class, real_pred = self.Discriminator(data)
                 
-                print("Debug pred: ", real_pred.shape, real_pred_class.shape)
                 # calculate discriminator loss
                 errD_source_real = self.criterion_source(real_pred, real_labels_tensor)
                 errD_label_real = self.criterion_class(real_pred_class, labels)
                 errD_real = errD_source_real + errD_label_real
 
-                print("Debug real_labels_tensor: ", real_labels_tensor.shape)
                 # calculate accuracy
                 acc_label = self.calculate_accuracy(real_pred_class, labels)
                 acc_real = self.calculate_accuracy(real_pred, real_labels_tensor)
@@ -462,8 +452,13 @@ class ACGAN:
                 avg_loss_A2 = all_loss_A2 / self.total_iterations
 
                 # print progress
-                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {errD.item()} ({avg_loss_D}), Loss_G: {errG.item()} ({avg_loss_G}), D(x): {D_x}, D(G(z)): {D_G_z1} / {D_G_z2}, Label acc: {acc_real} ({avg_loss_A1}), Class acc: {acc_label} ({avg_loss_A2})")
+                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {round(errD.item(), 4)} ({round(avg_loss_D, 4)}), Loss_G: {round(errG.item(), 4)} ({round(avg_loss_G, 4)}), D(x): {round(D_x.item(), 4)}, D(G(z)): {round(D_G_z1.item(), 4)} / {round(D_G_z2.item(), 4)}, Real_false acc: {round(acc_real, 4)} ({round(avg_loss_A1, 4)}), Class acc: {round(acc_label, 4)} ({round(avg_loss_A2, 4)})")
         
+            print(f"Saving models at epoch {self.epoch}...")
+            self.save_models()
+            print("Validating discriminator model...")
+            self.validate_model(val_dataloader)
+
         print("Max epochs reached. Finishing training and saving models...")
         self.save_models()
         print("Validating discriminator model...")
@@ -522,8 +517,7 @@ class ACGAN:
                     data, labels = data.cuda(), labels.cuda()
                     real_labels = real_labels.cuda()
 
-                print("Debug: ", data.shape, labels.shape)
-                outputs, classes = self.Discriminator(data)
+                classes, outputs = self.Discriminator(data)
                 val_loss_source += self.criterion_source(outputs, real_labels).item()
                 val_loss_label += self.criterion_class(classes, labels).item()
                 _, predicted_class = classes.max(1)
