@@ -40,17 +40,25 @@ class ACGAN:
                 nn.ReLU(inplace=True)
             )            
             self.tconv4 = nn.Sequential(
-                nn.ConvTranspose2d(192, 3, kernel_size=5, stride=2, bias=False),
+                nn.ConvTranspose2d(192, 64, kernel_size=5, stride=2, bias=False),
+                nn.BatchNorm2d(64),
+                nn.ReLU(inplace=True)
+            )
+            self.tconv5 = nn.Sequential(
+                nn.ConvTranspose2d(64, 3, kernel_size=8, stride=2, bias=False),
                 nn.Tanh()
             )
 
         def forward(self, input):
             input = input.view(-1, self.z_dim)
+            input = input.to(self.fc.weight.dtype)
             x = self.fc(input)
+            x = x.view(-1, 768, 1, 1)
             x = self.tconv1(x)
             x = self.tconv2(x)
             x = self.tconv3(x)
             x = self.tconv4(x)
+            x = self.tconv5(x)
             return x
         
     class Discriminator_ImageNet(nn.Module):
@@ -59,7 +67,7 @@ class ACGAN:
             self.image_dim = image_dim
 
             self.conv1 = nn.Sequential(
-                nn.Conv2d(self.image_dim[2], 16, kernel_size=3, stride=2, bias=False),
+                nn.Conv2d(self.image_dim[2], 16, kernel_size=3, stride=2, padding=1, bias=False),
                 nn.LeakyReLU(negative_slope=0.2, inplace=True),
                 nn.Dropout(0.5)
             )
@@ -72,7 +80,7 @@ class ACGAN:
             )
 
             self.conv3 = nn.Sequential(
-                nn.Conv2d(32, 64, kernel_size=3, stride=2, bias=False),
+                nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1, bias=False),
                 nn.BatchNorm2d(64),
                 nn.LeakyReLU(negative_slope=0.2, inplace=True),
                 nn.Dropout(0.5)
@@ -86,7 +94,7 @@ class ACGAN:
             )
 
             self.conv5 = nn.Sequential(
-                nn.Conv2d(128, 256, kernel_size=3, stride=2, bias=False),
+                nn.Conv2d(128, 256, kernel_size=3, stride=2, padding=1, bias=False),
                 nn.BatchNorm2d(256),
                 nn.LeakyReLU(negative_slope=0.2, inplace=True),
                 nn.Dropout(0.5)
@@ -105,18 +113,25 @@ class ACGAN:
 
             self.sigmoid = nn.Sigmoid()
 
-            self.softmax = nn.Softmax()
+            self.softmax = nn.Softmax(dim=1)
         
         def forward(self, input):
+            print("input.shape: ", input.shape)
             x = self.conv1(input)
+            print("conv1 x.shape: ", x.shape)
             x = self.conv2(x)
+            print("conv2 x.shape: ", x.shape)
             x = self.conv3(x)
+            print("conv3 x.shape: ", x.shape)
             x = self.conv4(x)
+            print("conv4 x.shape: ", x.shape)
             x = self.conv5(x)
+            print("conv5 x.shape: ", x.shape)
             x = self.conv6(x)
+            print("conv6 x.shape: ", x.shape)
             x = x.view(-1, 13*13*512)
             class_pred = self.softmax(self.fc_dis_class(x))
-            real_fake_pred = self.sigmoid(self.fc_dis_real_fake(x))
+            real_fake_pred = self.sigmoid(self.fc_dis_real_fake(x)).view(-1, 1).squeeze(1)
             return class_pred, real_fake_pred
 
     class Generator_CIFAR_10(nn.Module):
@@ -125,26 +140,34 @@ class ACGAN:
             self.z_dim = z_dim
             self.fc = nn.Linear(self.z_dim, 384)
             self.tconv1 = nn.Sequential(
-                nn.ConvTranspose2d(384, 192, kernel_size=5, stride=2, bias=False),
+                nn.ConvTranspose2d(384, 192, kernel_size=4, stride=1, bias=False),
                 nn.BatchNorm2d(192),
                 nn.ReLU(inplace=True)
             )            
             self.tconv2 = nn.Sequential(
-                nn.ConvTranspose2d(192, 96, kernel_size=5, stride=2, bias=False),
+                nn.ConvTranspose2d(192, 96, kernel_size=4, stride=2, padding=1, bias=False),
                 nn.BatchNorm2d(96),
                 nn.ReLU(inplace=True)
-            )            
+            )     
             self.tconv3 = nn.Sequential(
-                nn.ConvTranspose2d(96, 3, kernel_size=5, stride=2, bias=False),
+                nn.ConvTranspose2d(96, 48, kernel_size=4, stride=2, padding=1, bias=False),
+                nn.BatchNorm2d(48),
+                nn.ReLU(inplace=True)
+            )        
+            self.tconv4 = nn.Sequential(
+                nn.ConvTranspose2d(48, 3, kernel_size=4, stride=2, padding=1, bias=False),
                 nn.Tanh()
             )
 
         def forward(self, input):
             input = input.view(-1, self.z_dim)
+            input = input.to(self.fc.weight.dtype)
             x = self.fc(input)
+            x = x.view(-1, 384, 1, 1)
             x = self.tconv1(x)
             x = self.tconv2(x)
             x = self.tconv3(x)
+            x = self.tconv4(x)
             return x
         
     class Discriminator_CIFAR_10(nn.Module):
@@ -153,41 +176,41 @@ class ACGAN:
             self.image_dim = image_dim
 
             self.conv1 = nn.Sequential(
-                nn.Conv2d(self.image_dim[2], 16, kernel_size=3, stride=2, bias=False),
+                nn.Conv2d(self.image_dim[2], 16, kernel_size=3, stride=2, padding=1, bias=False),
                 nn.LeakyReLU(negative_slope=0.2),
                 nn.Dropout(0.5)
             )
 
             self.conv2 = nn.Sequential(
-                nn.Conv2d(16, 32, kernel_size=3, stride=1, bias=False),
+                nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1, bias=False),
                 nn.BatchNorm2d(32),
                 nn.LeakyReLU(negative_slope=0.2),
                 nn.Dropout(0.5)
             )
 
             self.conv3 = nn.Sequential(
-                nn.Conv2d(32, 64, kernel_size=3, stride=2, bias=False),
+                nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1, bias=False),
                 nn.BatchNorm2d(64),
                 nn.LeakyReLU(negative_slope=0.2),
                 nn.Dropout(0.5)
             )
 
             self.conv4 = nn.Sequential(
-                nn.Conv2d(64, 128, kernel_size=3, stride=1, bias=False),
+                nn.Conv2d(64, 128, kernel_size=3, stride=1, padding=1, bias=False),
                 nn.BatchNorm2d(128),
                 nn.LeakyReLU(negative_slope=0.2),
                 nn.Dropout(0.5)
             )
 
             self.conv5 = nn.Sequential(
-                nn.Conv2d(128, 256, kernel_size=3, stride=2, bias=False),
+                nn.Conv2d(128, 256, kernel_size=3, stride=2, padding=1, bias=False),
                 nn.BatchNorm2d(256),
                 nn.LeakyReLU(negative_slope=0.2),
                 nn.Dropout(0.5)
             )
 
             self.conv6 = nn.Sequential(
-                nn.Conv2d(256, 512, kernel_size=3, stride=1, bias=False),
+                nn.Conv2d(256, 512, kernel_size=3, stride=1, padding=1, bias=False),
                 nn.BatchNorm2d(512),
                 nn.LeakyReLU(negative_slope=0.2),
                 nn.Dropout(0.5)
@@ -319,6 +342,18 @@ class ACGAN:
 
                 batch_size = data.size(0)
 
+                # generate tensor with ones
+                real_labels_tensor = torch.ones(batch_size)
+
+                if self.cuda:
+                    real_labels_tensor = real_labels_tensor.cuda()
+
+                # create fake source (zeroes)
+                fake_source = torch.zeros(batch_size)
+
+                if self.cuda:
+                    fake_source = fake_source.cuda()
+
                 #########################
                 # Step 1: update D model #
                 #########################
@@ -331,16 +366,18 @@ class ACGAN:
                 
                 # clasify data
                 print("Debug train: ", data.shape, labels.shape)
-                real_pred, real_pred_class = self.Discriminator(data)
+                real_pred_class, real_pred = self.Discriminator(data)
                 
+                print("Debug pred: ", real_pred.shape, real_pred_class.shape)
                 # calculate discriminator loss
-                errD_source_real = self.criterion_source(real_pred, data)
+                errD_source_real = self.criterion_source(real_pred, real_labels_tensor)
                 errD_label_real = self.criterion_class(real_pred_class, labels)
                 errD_real = errD_source_real + errD_label_real
 
+                print("Debug real_labels_tensor: ", real_labels_tensor.shape)
                 # calculate accuracy
                 acc_label = self.calculate_accuracy(real_pred_class, labels)
-                acc_real = self.calculate_accuracy(real_pred, data)
+                acc_real = self.calculate_accuracy(real_pred, real_labels_tensor)
 
                 # BACKPROPAGATION BABY!!!
                 errD_real.backward()
@@ -352,7 +389,7 @@ class ACGAN:
                 label = np.random.randint(0, self.n_classes, batch_size)
 
                 # generate noise
-                noise_ = np.random.normal(0, 1, (batch_size, self.z_dim))
+                noise_ = np.random.normal(0, 1, (batch_size, self.Generator.z_dim))
 
                 # encode label as one-hot
                 class_one_hot = torch.zeros(batch_size, self.n_classes)
@@ -370,12 +407,6 @@ class ACGAN:
                 # generate fake data
                 fake_data = self.Generator(noise)
 
-                # create fake source (zeroes)
-                fake_source = torch.zeros(batch_size)
-
-                if self.cuda:
-                    fake_source = fake_source.cuda()
-
                 # create label tensor 
                 fake_label = torch.from_numpy(label)
 
@@ -383,11 +414,11 @@ class ACGAN:
                     fake_label = fake_label.cuda()
 
                 # classify fake data
-                fake_pred, fake_pred_class = self.Discriminator(fake_data.detach())
+                fake_pred_class, fake_pred = self.Discriminator(fake_data.detach())
 
                 # calculate generator loss
                 errD_source_fake = self.criterion_source(fake_pred, fake_source)
-                errD_label_fake = self.criterion_class(fake_pred_class, label)
+                errD_label_fake = self.criterion_class(fake_pred_class, fake_label)
                 errD_fake = errD_source_fake + errD_label_fake
 
                 # AND AGAIN BACKPROPAGATION!!! THIS IS MADNESS? NO, THIS IS SPARTA!!!
@@ -405,19 +436,13 @@ class ACGAN:
 
                 # train generator
                 self.Generator.zero_grad()
-
-                # generate tensor with ones
-                real_labels_tensor = torch.ones(batch_size)
-
-                if self.cuda:
-                    real_labels_tensor = real_labels_tensor.cuda()
                 
                 # generator vs discriminator: round 2
-                fake_pred, fake_pred_class = self.Discriminator(fake_data)
+                fake_pred_class, fake_pred = self.Discriminator(fake_data)
 
                 # calculate generator loss
                 errG_source = self.criterion_source(fake_pred, real_labels_tensor)
-                errG_label = self.criterion_class(fake_pred_class, label)
+                errG_label = self.criterion_class(fake_pred_class, fake_label)
                 errG = errG_source + errG_label
 
                 # AND ONE LAST TIME BACKPROPAGATION
@@ -427,8 +452,8 @@ class ACGAN:
                 self.gen_optimizer.step()
 
                 # calculate average losses
-                all_loss_G += errG.data[0]
-                all_loss_D += errD.data[0]
+                all_loss_G += errG.item()
+                all_loss_D += errD.item()
                 all_loss_A1 += acc_real
                 all_loss_A2 += acc_label
                 avg_loss_G = all_loss_G / self.total_iterations
@@ -437,7 +462,7 @@ class ACGAN:
                 avg_loss_A2 = all_loss_A2 / self.total_iterations
 
                 # print progress
-                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {errD.data[0]} ({avg_loss_D}), Loss_G: {errG.data[0]} ({avg_loss_G}), D(x): {D_x}, D(G(z)): {D_G_z1} / {D_G_z2}, Label acc: {acc_real} ({avg_loss_A1}), Class acc: {acc_label} ({avg_loss_A2})")
+                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {errD.item()} ({avg_loss_D}), Loss_G: {errG.item()} ({avg_loss_G}), D(x): {D_x}, D(G(z)): {D_G_z1} / {D_G_z2}, Label acc: {acc_real} ({avg_loss_A1}), Class acc: {acc_label} ({avg_loss_A2})")
         
         print("Max epochs reached. Finishing training and saving models...")
         self.save_models()
@@ -467,11 +492,13 @@ class ACGAN:
 
 
     def calculate_accuracy(self, predictions, labels):
-        _, predicted = torch.max(predictions, 1)
+        if len(predictions.shape) > 1 and predictions.shape[1] > 1:
+            _, predicted = torch.max(predictions, dim=1)
+        else:
+            predicted = predictions
 
         correct = (predicted == labels).sum().item()
         total = labels.size(0)
-
         return correct / total
     
     def validate_model(self, dataloader):
