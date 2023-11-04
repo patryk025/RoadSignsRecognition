@@ -270,6 +270,14 @@ class ACGAN:
         self.best_val_loss = float("inf")
         self.total_iterations = 0
 
+        # load labels.csv
+        self.train_labels = []
+        with open("labels.csv", "r") as f:
+            for line in f:
+                idx, label = line.strip().split(",")
+                self.train_labels.append((int(idx), label))
+        self.train_labels
+
     def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
@@ -303,6 +311,7 @@ class ACGAN:
         all_loss_A2 = 0
 
         fixed_label = np.random.randint(0, self.n_classes, 64)
+        self.fixed_label = fixed_label
         fixed_noise = np.random.normal(0, 1, (64, self.Generator.z_dim))
         
         class_one_hot = np.zeros((64, self.n_classes))
@@ -491,20 +500,21 @@ class ACGAN:
         fake_images = self.Generator(self.fixed_noise).detach().cpu().numpy()
 
         fake_images = np.transpose(fake_images, (0, 2, 3, 1))
-
         fake_images = (fake_images + 1) / 2.0
 
         fig, axs = plt.subplots(8, 8, figsize=(10, 10))
+        fig.suptitle(f'Generated images, epoch {self.epoch}, iter {self.total_iterations}', fontsize=16)  # Dodawanie tytułu
+
         cnt = 0
         for i in range(8):
             for j in range(8):
-                axs[i,j].imshow(fake_images[cnt])
-                axs[i,j].axis('off')
+                axs[i, j].imshow(fake_images[cnt])
+                axs[i, j].axis('off')
+                axs[i, j].text(0.5, -0.15, f'{self.train_labels[self.fixed_label[cnt]][1]}', size=12, ha="center", transform=axs[i, j].transAxes)
                 cnt += 1
-        
+
         fig.savefig(f"{self.save_dir}/epoch_{self.epoch}_iter_{self.total_iterations}.png")
         plt.close()
-
 
     def calculate_accuracy(self, predictions, labels):
         if len(predictions.shape) > 1 and predictions.shape[1] > 1:
@@ -555,7 +565,9 @@ class ACGAN:
             metadata = {
                 'n_classes': self.n_classes,
                 'epochs': self.epoch,
-                'total_iterations': self.total_iterations
+                'total_iterations': self.total_iterations,
+                'test_noise': self.fixed_noise,
+                'test_label': self.fixed_label
             }
             torch.save({
                 'model_state_dict': self.Discriminator.state_dict(),
@@ -587,7 +599,9 @@ class ACGAN:
         metadata = {
             'n_classes': self.n_classes,
             'epochs': self.epoch,
-            'total_iterations': self.total_iterations
+            'total_iterations': self.total_iterations,
+            'test_noise': self.fixed_noise,
+            'test_label': self.fixed_label
         }
 
         # save generator and discriminator
