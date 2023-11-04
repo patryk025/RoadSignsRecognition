@@ -4,6 +4,9 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 from torch.utils.tensorboard import SummaryWriter
+from torchvision import transforms
+from PIL import Image
+import numpy as np
 
 class ACGAN:
     def init_weights(self, m):
@@ -277,6 +280,8 @@ class ACGAN:
                 idx, label = line.strip().split(",")
                 self.train_labels.append((int(idx), label))
 
+        self.save_dir = os.getcwd() + "/saved_models"
+
     def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
@@ -294,9 +299,6 @@ class ACGAN:
             train_dataloader = dataloaders
         
         self.save_dir = save_dir
-        
-        if self.save_dir is None:
-            self.save_dir = os.getcwd() + "/saved_models"
 
         if not os.path.exists(self.save_dir):
             os.makedirs(self.save_dir)
@@ -426,7 +428,7 @@ class ACGAN:
                 if self.cuda:
                     fake_pred_class = fake_pred_class.cuda()
 
-                # calculate generator loss
+                # calculate generator/discriminator loss
                 errD_source_fake = self.criterion_source(fake_pred, fake_source)
                 errD_label_fake = self.criterion_class(fake_pred_class, fake_label)
                 errD_fake = errD_source_fake + errD_label_fake
@@ -623,6 +625,9 @@ class ACGAN:
         discriminator = torch.load(d_model_path)
         generator = torch.load(g_model_path)
 
+        self.n_classes = discriminator['metadata']['n_classes']
+        self.Discriminator = self.Discriminator_ImageNet(n_classes=self.n_classes)
+
         self.Discriminator.load_state_dict(discriminator['model_state_dict'])
         self.dis_optimizer.load_state_dict(discriminator['optimizer_state_dict'])
 
@@ -634,3 +639,86 @@ class ACGAN:
 
         self.fixed_noise = generator['metadata']['test_noise']
         self.fixed_label = generator['metadata']['test_label']
+
+        self.cuda = torch.cuda.is_available()
+
+        if self.cuda:
+            self.Discriminator.cuda()
+            self.Generator.cuda()
+
+        for state in self.dis_optimizer.state.values():
+            for k, v in state.items():
+                if isinstance(v, torch.Tensor):
+                    state[k] = v.cuda()
+
+        for state in self.gen_optimizer.state.values():
+            for k, v in state.items():
+                if isinstance(v, torch.Tensor):
+                    state[k] = v.cuda()
+
+    def classify(self, image):
+        self.Discriminator.eval()
+
+        transform = transforms.Compose([
+            transforms.Resize((128, 128)),
+            transforms.ToTensor(),
+            transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
+        ])
+
+        #check image type, convert if needed, str, numpy, PIL
+        if isinstance(image, str):
+            # Convert string path to PIL image
+            image = Image.open(image)
+        elif isinstance(image, np.ndarray):
+            # Convert numpy array to PIL image
+            image = Image.fromarray(image)
+
+        image = transform(image)
+
+        # add batch dimension with batch size 1 and move to GPU if available
+        image = image.unsqueeze(0)
+        if self.cuda:
+            image = image.cuda()
+
+        with torch.no_grad():
+            classes, outputs = self.Discriminator(image)
+            _, predicted_class = classes.max(1)
+            return self.train_labels[predicted_class]
+
+        return None
+    
+    def generate(self, n):
+        self.Generator.eval()
+
+        # generate noise
+        noise = np.random.normal(0, 1, (1, self.Generator.z_dim))
+
+        # encode label as one-hot
+        class_one_hot = torch.zeros(1, self.n_classes)
+        class_one_hot[np.arange(1), n] = 1
+
+        # add label to noise
+        noise[np.arange(1), :self.n_classes] = class_one_hot[np.arange(1)]
+
+        # convert to tensor
+        noise = torch.from_numpy(noise)
+
+        if self.cuda:
+            noise = noise.cuda()
+
+        with torch.no_grad():
+            generated_images = self.Generator(noise).detach().cpu().numpy()
+
+        fake_images = np.transpose(generated_images, (0, 2, 3, 1))
+        fake_images = (fake_images + 1) / 2.0
+
+        # save fake_images[0]
+        fig, axs = plt.subplots(1, 1, figsize=(10, 10))
+
+        axs.imshow(fake_images[0])
+
+        axs.axis('off')
+
+        fig.savefig(f"{self.save_dir}/test_{self.epoch}_iter_{self.total_iterations}.png")
+
+        return fake_images
