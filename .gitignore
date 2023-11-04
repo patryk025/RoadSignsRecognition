@@ -167,3 +167,5 @@ yolov5/
 data/
 images/
 traffic_classifier.h5
+runs
+saved_models
