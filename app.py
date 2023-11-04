@@ -76,8 +76,12 @@ def calculate_stats(frame_time):
     mean_frame_time = sum(frame_times) / len(frame_times)
     max_frame_time = max(frame_times)
     min_frame_time = min(frame_times)
-    current_fps = 1 / frame_time
-    average_fps = 1 / mean_frame_time
+    try:
+        current_fps = 1 / frame_time
+        average_fps = 1 / mean_frame_time
+    except ZeroDivisionError:
+        current_fps = 0
+        average_fps = 0
 
     sorted_frame_times = sorted(frame_times)
     one_percent_probes = sorted_frame_times[-int(len(sorted_frame_times) * 0.01):]
@@ -98,12 +102,43 @@ def calculate_stats(frame_time):
         point_one_percent_low = 0
 
     return mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low
+    
+def detect_signs(image_path=None, frame=None, model=None):
+    if model is None:
+        return None
+    
+    if image_path is not None:
+        image = Image.open(image_path)
+    else:
+        image = frame
+    pred = model(image)
+    return pd.DataFrame(pred.pandas().xyxy[0])
+    
+def filter_detected_signs(signs, min_confidence=0.5, size=(32, 32)):
+    if signs is None:
+        return None
+    
+    signs = signs[signs.confidence > min_confidence] # filter by confidence
+    signs = signs[(signs.xmax - signs.xmin) > size[0]] # filter by width
+    signs = signs[(signs.ymax - signs.ymin) > size[1]] # filter by height
 
-def video_processing_callback(frame):
-    pred = model(frame)
-    pred.render()  # render bbox in image
-    for im in pred.ims:
-        return Image.fromarray(im)
+    return signs
+    
+def draw_boxes(image, boxes):
+    if boxes is None:
+        return image
+    
+    # boxes is dataframe
+    # check if is non-empty
+    if not boxes.empty:
+        for _, row in boxes.iterrows():
+            xmin = int(row['xmin'])
+            ymin = int(row['ymin'])
+            xmax = int(row['xmax'])
+            ymax = int(row['ymax'])
+            cv2.rectangle(image, (xmin, ymin), (xmax, ymax), (255, 0, 0), 2)
+    
+    return image
 
 def redirectModel(model, device):
     if torch.cuda.is_available():
@@ -148,20 +183,23 @@ def imageInput(device, src):
             st.session_state.debug_text += f'Image saved at: {imgpath}  \n  '
             writeDebug()
 
+            image_np = np.array(img.convert('RGB'))
+            image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
+
             # call Model prediction--
             model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
             st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
             writeDebug()
             redirectModel(model, device)
-            pred = model(imgpath)
-            pred.render()  # render bbox in image
-            detection_debug = pd.DataFrame(pred.pandas().xyxy[0])
-            datatables.append(detection_debug)
+            detections = detect_signs(model=model, image_path=imgpath)
+            detections = filter_detected_signs(detections)
+            frame = draw_boxes(image_np, detections)
+            frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            # TODO: use detections to recognize signs
+            datatables.append(detections)
             st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
             writeDebug()
-            for im in pred.ims:
-                im_base64 = Image.fromarray(im)
-                im_base64.save(outputpath)
+            frame.save(outputpath)
             st.session_state.debug_text += f'Image with prediction saved at: {outputpath}  \n  '
             writeDebug()
 
@@ -189,24 +227,27 @@ def imageInput(device, src):
                 st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
                 writeDebug()
                 redirectModel(model, device)
-                pred = model(image_file)
-                pred.render()  # render bbox in image
-                detection_debug = pd.DataFrame(pred.pandas().xyxy[0])
-                datatables.append(detection_debug)
+
+                image_np = np.array(img.convert('RGB'))
+                image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
+
+                detections = detect_signs(model=model, image_path=image_file)
+                detections = filter_detected_signs(detections)
+                frame = draw_boxes(image_np, detections)
+                frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                # TODO: use detections to recognize signs
+                datatables.append(detections)
                 st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
                 writeDebug()
-                for im in pred.ims:
-                    im_base64 = Image.fromarray(im)
-                    im_base64.save(os.path.join('data/outputs', os.path.basename(image_file)))
-                    st.session_state.debug_text += f'Image with prediction saved at: {os.path.join("data/outputs", os.path.basename(image_file))}  \n  '
-                    writeDebug()
+                frame.save(os.path.join('data/outputs', os.path.basename(image_file)))
+                st.session_state.debug_text += f'Image with prediction saved at: {os.path.join("data/outputs", os.path.basename(image_file))}  \n  '
+                writeDebug()
                 # --Display prediction
                 img_ = Image.open(os.path.join('data/outputs', os.path.basename(image_file)))
                 st.image(img_, caption='Wynik z YOLO')
 
 
 def videoInput(device, src):
-    global model
     datatables.clear()
     st.session_state.debug_text = '------Debug log------  \n  '
     st.session_state.debug_text += 'Entering videoInput function.  \n  '
@@ -260,7 +301,10 @@ def videoInput(device, src):
                     except Exception as e:
                         pass # ignore it because frame_skip_rate is 0
                     start_time = time.time()
-                    frame = video_processing_callback(frame)
+                    detections = detect_signs(model=model, frame=frame)
+                    detections = filter_detected_signs(detections)
+                    frame = draw_boxes(frame, detections)
+                    # TODO: use detections to recognize signs
                     stop_time = time.time()
                     frame = cv2.cvtColor(np.array(frame), cv2.COLOR_RGB2BGR)
                     frame_holder.image(frame)
