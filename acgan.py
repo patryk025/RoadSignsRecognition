@@ -276,7 +276,6 @@ class ACGAN:
             for line in f:
                 idx, label = line.strip().split(",")
                 self.train_labels.append((int(idx), label))
-        self.train_labels
 
     def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
         if dataloaders is None:
@@ -610,8 +609,28 @@ class ACGAN:
             'optimizer_state_dict': self.gen_optimizer.state_dict(),
             'metadata': metadata
         }, os.path.join(self.save_dir, f"G_model_epoch_{self.epoch}_iter_{self.total_iterations}.pt"))
+        
+        metadata.pop('test_noise', None)
+        metadata.pop('test_label', None)
+        
         torch.save({
             'model_state_dict': self.Discriminator.state_dict(),
             'optimizer_state_dict': self.dis_optimizer.state_dict(),
             'metadata': metadata
         }, os.path.join(self.save_dir, f"D_model_epoch_{self.epoch}_iter_{self.total_iterations}.pt"))
+
+    def load_model(self, d_model_path, g_model_path):
+        discriminator = torch.load(d_model_path)
+        generator = torch.load(g_model_path)
+
+        self.Discriminator.load_state_dict(discriminator['model_state_dict'])
+        self.dis_optimizer.load_state_dict(discriminator['optimizer_state_dict'])
+
+        self.Generator.load_state_dict(generator['model_state_dict'])
+        self.gen_optimizer.load_state_dict(generator['optimizer_state_dict'])
+
+        self.epoch = discriminator['metadata']['epochs']
+        self.total_iterations = discriminator['metadata']['total_iterations']
+
+        self.fixed_noise = generator['metadata']['test_noise']
+        self.fixed_label = generator['metadata']['test_label']
