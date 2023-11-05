@@ -10,6 +10,9 @@ from PIL import Image
 import cv2
 import time
 import numpy as np
+import json
+import re
+import tensorflow as tf
 
 # Inicjalizacja zmiennej do przechowywania logów.
 if 'debug_text' not in st.session_state:
@@ -21,6 +24,28 @@ debug2_log = st.empty()
 datatables = []
 
 detection_model_path = 'yolov5/runs/train/yolo_road_det/weights/best.pt'
+
+def kerasClassify(image):
+    model_keras = tf.keras.models.load_model('traffic_classifier.h5')
+    classes_binding = json.load(open("translator.json"))
+    classes_descriptions = {}
+
+    file = open("translator_znaki.csv", encoding='utf-8')
+    for i in file:
+        parts = i.split(",")
+        code = parts[0]
+        description = "".join(parts[1:])
+        classes_descriptions[code] = code + " - " + description.replace("\"", "")
+
+    image = image.resize((30,30))
+    image = np.expand_dims(image, axis=0)
+    image = np.array(image)
+    pred = model_keras.predict(image)
+    classes_x = str(np.argmax(pred, axis=1)[0])
+    code = classes_binding[classes_x]
+    code = re.sub(r'-B-', '/', code)
+    resolved_class = classes_descriptions[code]
+    return resolved_class
 
 def writeDebug():
     parts = st.session_state.debug_text.split("[datatable]")
@@ -235,7 +260,19 @@ def imageInput(device, src):
                 detections = filter_detected_signs(detections)
                 frame = draw_boxes(image_np, detections)
                 frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-                # TODO: use detections to recognize signs
+                
+                for _, row in detections.iterrows():
+                    xmin = int(row['xmin'])
+                    ymin = int(row['ymin'])
+                    xmax = int(row['xmax'])
+                    ymax = int(row['ymax'])
+                    
+                    cropped_img = frame.crop((xmin, ymin, xmax, ymax))
+                    
+                    class_label = kerasClassify(cropped_img)
+                    
+                    detections.at[_, 'class_label'] = class_label
+
                 datatables.append(detections)
                 st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
                 writeDebug()
