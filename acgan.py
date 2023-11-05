@@ -24,7 +24,7 @@ class ACGAN:
         print(f"Discriminator optimizer is on CUDA: {self.dis_optimizer.param_groups[0]['params'][0].is_cuda}")
 
     class Generator_ImageNet(nn.Module):
-        def __init__(self, z_dim=110):
+        def __init__(self, z_dim=110, n_classes=11):
             super().__init__()
             self.z_dim = z_dim
             self.fc = nn.Linear(self.z_dim, 768)
@@ -53,9 +53,13 @@ class ACGAN:
                 nn.Tanh()
             )
 
-        def forward(self, input):
-            input = input.view(-1, self.z_dim)
-            input = input.to(self.fc.weight.dtype)
+            self.n_classes = n_classes
+
+            self.label_embedding = nn.Embedding(self.n_classes, self.z_dim)
+
+        def forward(self, noise, labels):
+            gen_input = torch.mul(self.label_embedding(labels), noise)
+            input = gen_input.to(self.fc.weight.dtype)
             x = self.fc(input)
             x = x.view(-1, 768, 1, 1)
             x = self.tconv1(x)
@@ -132,7 +136,7 @@ class ACGAN:
             return class_pred, real_fake_pred
 
     class Generator_CIFAR_10(nn.Module):
-        def __init__(self, z_dim=110):
+        def __init__(self, z_dim=110, n_classes=11):
             super().__init__()
             self.z_dim = z_dim
             self.fc = nn.Linear(self.z_dim, 384)
@@ -156,9 +160,13 @@ class ACGAN:
                 nn.Tanh()
             )
 
-        def forward(self, input):
-            input = input.view(-1, self.z_dim)
-            input = input.to(self.fc.weight.dtype)
+            self.n_classes = n_classes
+
+            self.label_embedding = nn.Embedding(self.n_classes, self.z_dim)
+
+        def forward(self, noise, labels):
+            gen_input = torch.mul(self.label_embedding(labels), noise)
+            input = gen_input.to(self.fc.weight.dtype)
             x = self.fc(input)
             x = x.view(-1, 384, 1, 1)
             x = self.tconv1(x)
@@ -238,10 +246,10 @@ class ACGAN:
         self.size = size
         self.n_classes = n_classes
         if size == "big":
-            self.Generator = self.Generator_ImageNet(z_dim=z_dim)
+            self.Generator = self.Generator_ImageNet(z_dim=z_dim, n_classes=n_classes)
             self.Discriminator = self.Discriminator_ImageNet(n_classes=n_classes)
         elif size == "small":
-            self.Generator = self.Generator_CIFAR_10(z_dim=z_dim)
+            self.Generator = self.Generator_CIFAR_10(z_dim=z_dim, n_classes=n_classes)
             self.Discriminator = self.Discriminator_CIFAR_10(n_classes=n_classes)
 
         # loss functions 
@@ -282,7 +290,9 @@ class ACGAN:
 
         self.save_dir = os.getcwd() + "/saved_models"
 
-    def train(self, epochs=1, max_iter=100000, save_interval=1000, save_dir=None, dataloaders=None):
+        self.epoch = 0
+
+    def train(self, epochs=1, max_iter=100000, save_interval=1000, dataloaders=None):
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
             return
@@ -297,8 +307,6 @@ class ACGAN:
             train_dataloader, test_dataloader = dataloaders
         else:
             train_dataloader = dataloaders
-        
-        self.save_dir = save_dir
 
         if not os.path.exists(self.save_dir):
             os.makedirs(self.save_dir)
@@ -311,20 +319,17 @@ class ACGAN:
         all_loss_A1 = 0
         all_loss_A2 = 0
 
-        fixed_label = np.random.randint(0, self.n_classes, 64)
-        self.fixed_label = fixed_label
-        fixed_noise = np.random.normal(0, 1, (64, self.Generator.z_dim))
-        
-        class_one_hot = np.zeros((64, self.n_classes))
-        class_one_hot[np.arange(64), fixed_label] = 1
-        
-        fixed_noise[np.arange(64), :self.n_classes] = class_one_hot[np.arange(64)]
-        self.fixed_noise = torch.FloatTensor(fixed_noise)
+        self.fixed_labels = torch.randint(0, self.n_classes, (64,), dtype=torch.long)
+        self.fixed_noise = torch.randn(64, self.Generator.z_dim)
         if self.cuda:
             self.fixed_noise = self.fixed_noise.cuda()
+            self.fixed_labels = self.fixed_labels.cuda()
 
-        print(f"Starting training for {epochs} epochs...")
-        for epoch in range(epochs):
+        if self.epoch == 0:
+            print(f"Starting training for {epochs} epochs...")
+        else:
+            print(f"Resuming training from epoch {self.epoch}...")
+        for epoch in range(self.epoch, epochs):
             self.epoch = epoch
             print(f"Epoch {epoch}/{epochs}")
             for i, (data, labels) in enumerate(train_dataloader):
@@ -389,40 +394,25 @@ class ACGAN:
 
                 # generator vs discriminator: round 1
                 # random label
-                label = np.random.randint(0, self.n_classes, batch_size)
+                labels = torch.randint(0, self.n_classes, (batch_size,), dtype=torch.long)
 
                 # generate noise
-                noise_ = np.random.normal(0, 1, (batch_size, self.Generator.z_dim))
-
-                # encode label as one-hot
-                class_one_hot = torch.zeros(batch_size, self.n_classes)
-                class_one_hot[np.arange(batch_size), label] = 1
-
-                # add label to noise
-                noise_[np.arange(batch_size), :self.n_classes] = class_one_hot[np.arange(batch_size)]
-
-                # convert to tensor
-                noise = torch.from_numpy(noise_)
+                noise = torch.randn(batch_size, self.Generator.z_dim)
 
                 if self.cuda:
                     noise = noise.cuda()
+                    labels = labels.cuda()
 
                 # generate fake data
-                fake_data = self.Generator(noise)
+                fake_data = self.Generator(noise, labels)
 
                 # create label tensor 
-                fake_label = torch.from_numpy(label)
-
-                # little change for Windows
-                fake_label = fake_label.type(torch.LongTensor)
-
-                if self.cuda:
-                    fake_label = fake_label.cuda()
+                fake_label = labels
 
                 # classify fake data
                 fake_pred_class, fake_pred = self.Discriminator(fake_data.detach())
                 
-                # and again, Windows full of problems
+                # Windows full of problems
                 fake_pred_class = fake_pred_class.type(torch.FloatTensor)
 
                 if self.cuda:
@@ -498,7 +488,7 @@ class ACGAN:
         return
     
     def save_generated_images(self):
-        fake_images = self.Generator(self.fixed_noise).detach().cpu().numpy()
+        fake_images = self.Generator(self.fixed_noise, self.fixed_labels).detach().cpu().numpy()
 
         fake_images = np.transpose(fake_images, (0, 2, 3, 1))
         fake_images = (fake_images + 1) / 2.0
@@ -511,7 +501,7 @@ class ACGAN:
             for j in range(8):
                 axs[i, j].imshow(fake_images[cnt])
                 axs[i, j].axis('off')
-                axs[i, j].text(0.5, -0.15, f'{self.train_labels[self.fixed_label[cnt]][1]}', size=12, ha="center", transform=axs[i, j].transAxes)
+                axs[i, j].text(0.5, -0.15, f'{self.train_labels[self.fixed_labels[cnt]][1]}', size=12, ha="center", transform=axs[i, j].transAxes)
                 cnt += 1
 
         fig.savefig(f"{self.save_dir}/epoch_{self.epoch}_iter_{self.total_iterations}.png")
@@ -521,7 +511,7 @@ class ACGAN:
         if len(predictions.shape) > 1 and predictions.shape[1] > 1:
             _, predicted = torch.max(predictions, dim=1)
         else:
-            predicted = predictions
+            predicted = (predictions > 0.5).float()
 
         correct = (predicted == labels).sum().item()
         total = labels.size(0)
@@ -552,7 +542,8 @@ class ACGAN:
                 val_loss_source += self.criterion_source(outputs, real_labels).item()
                 val_loss_label += self.criterion_class(classes, labels).item()
                 _, predicted_class = classes.max(1)
-                _, predicted_source = outputs.max(0)
+                binary_outputs = torch.round(outputs)
+                _, predicted_source = binary_outputs.max(0)
                 total += labels.size(0)
                 correct_class += predicted_class.eq(labels).sum().item()
                 correct_source += predicted_source.eq(real_labels).sum().item()
@@ -568,7 +559,7 @@ class ACGAN:
                 'epochs': self.epoch,
                 'total_iterations': self.total_iterations,
                 'test_noise': self.fixed_noise,
-                'test_label': self.fixed_label
+                'test_label': self.fixed_labels
             }
             torch.save({
                 'model_state_dict': self.Discriminator.state_dict(),
@@ -602,7 +593,7 @@ class ACGAN:
             'epochs': self.epoch,
             'total_iterations': self.total_iterations,
             'test_noise': self.fixed_noise,
-            'test_label': self.fixed_label
+            'test_label': self.fixed_labels
         }
 
         # save generator and discriminator
@@ -638,7 +629,7 @@ class ACGAN:
         self.total_iterations = discriminator['metadata']['total_iterations']
 
         self.fixed_noise = generator['metadata']['test_noise']
-        self.fixed_label = generator['metadata']['test_label']
+        self.fixed_labels = generator['metadata']['test_label']
 
         self.cuda = torch.cuda.is_available()
 
@@ -687,27 +678,22 @@ class ACGAN:
 
         return None
     
-    def generate(self, n):
+    def generate(self, class_id):
         self.Generator.eval()
 
-        # generate noise
-        noise = np.random.normal(0, 1, (1, self.Generator.z_dim))
-
-        # encode label as one-hot
-        class_one_hot = torch.zeros(1, self.n_classes)
-        class_one_hot[np.arange(1), n] = 1
-
-        # add label to noise
-        noise[np.arange(1), :self.n_classes] = class_one_hot[np.arange(1)]
-
-        # convert to tensor
-        noise = torch.from_numpy(noise)
-
+        noise = torch.randn(1, self.z_dim)
         if self.cuda:
             noise = noise.cuda()
 
+        # generate label embeddings
+        label = torch.zeros(1, self.n_classes)
+        label[:, class_id] = 1
+
+        if self.cuda:
+            label = label.cuda()
+
         with torch.no_grad():
-            generated_images = self.Generator(noise).detach().cpu().numpy()
+            generated_images = self.Generator(noise, label).detach().cpu().numpy()
 
         fake_images = np.transpose(generated_images, (0, 2, 3, 1))
         fake_images = (fake_images + 1) / 2.0
