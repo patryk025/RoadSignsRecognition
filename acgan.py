@@ -240,22 +240,89 @@ class ACGAN:
             class_pred = self.softmax(self.fc_dis_class(x))
             real_fake_pred = self.sigmoid(self.fc_dis_real_fake(x))
             return class_pred, real_fake_pred
+        
+    # architecture definition for Generator and Discriminator from https://github.com/eriklindernoren/PyTorch-GAN/blob/master/implementations/acgan/acgan.py
+    # MIT License
+    class Generator_Custom(nn.Module):
+        def __init__(self, z_dim=110, n_classes=11):
+            self.z_dim = z_dim
+            self.n_classes = n_classes
+            self.label_emb = nn.Embedding(self.n_classes, self.z_dim)
 
-    def __init__(self, size="small", z_dim=110, n_classes=10):
+            self.init_size = self.image_size // 4  # Initial size before upsampling
+            self.l1 = nn.Sequential(nn.Linear(self.z_dim, 128 * self.init_size ** 2))
+
+            self.conv_blocks = nn.Sequential(
+                nn.BatchNorm2d(128),
+                nn.Upsample(scale_factor=2),
+                nn.Conv2d(128, 128, 3, stride=1, padding=1),
+                nn.BatchNorm2d(128, 0.8),
+                nn.LeakyReLU(0.2, inplace=True),
+                nn.Upsample(scale_factor=2),
+                nn.Conv2d(128, 64, 3, stride=1, padding=1),
+                nn.BatchNorm2d(64, 0.8),
+                nn.LeakyReLU(0.2, inplace=True),
+                nn.Conv2d(64, 3, 3, stride=1, padding=1),
+                nn.Tanh(),
+            )
+
+        def forward(self, noise, labels):
+            gen_input = torch.mul(self.label_emb(labels), noise)
+            out = self.l1(gen_input)
+            out = out.view(out.shape[0], 128, self.init_size, self.init_size)
+            img = self.conv_blocks(out)
+            return img
+
+
+    class Discriminator_Custom(nn.Module):
+        def __init__(self, image_size=128, n_classes=11):
+            self.n_classes = n_classes
+            def discriminator_block(in_filters, out_filters, bn=True):
+                block = [nn.Conv2d(in_filters, out_filters, 3, 2, 1), nn.LeakyReLU(0.2, inplace=True), nn.Dropout2d(0.25)]
+                if bn:
+                    block.append(nn.BatchNorm2d(out_filters, 0.8))
+                return block
+
+            self.conv_blocks = nn.Sequential(
+                *discriminator_block(3, 16, bn=False),
+                *discriminator_block(16, 32),
+                *discriminator_block(32, 64),
+                *discriminator_block(64, 128),
+            )
+
+            ds_size = image_size // 2 ** 4
+
+            self.adv_layer = nn.Sequential(nn.Linear(128 * ds_size ** 2, 1), nn.Sigmoid())
+            self.aux_layer = nn.Sequential(nn.Linear(128 * ds_size ** 2, self.n_classes), nn.Softmax())
+
+        def forward(self, img):
+            out = self.conv_blocks(img)
+            out = out.view(out.shape[0], -1)
+            validity = self.adv_layer(out)
+            label = self.aux_layer(out)
+
+            return validity, label
+
+    def __init__(self, size="small", z_dim=110, n_classes=10, image_size=128):
         super().__init__()
         self.size = size
         self.n_classes = n_classes
+
+        # loss functions 
+        self.criterion_source = nn.BCELoss()
+        self.criterion_class = nn.NLLLoss()
+
         if size == "big":
             self.Generator = self.Generator_ImageNet(z_dim=z_dim, n_classes=n_classes)
             self.Discriminator = self.Discriminator_ImageNet(n_classes=n_classes)
         elif size == "small":
             self.Generator = self.Generator_CIFAR_10(z_dim=z_dim, n_classes=n_classes)
             self.Discriminator = self.Discriminator_CIFAR_10(n_classes=n_classes)
+        elif size == "custom":
+            self.Generator = self.Generator_Custom(z_dim=z_dim, n_classes=n_classes, image_size=image_size)
+            self.Discriminator = self.Discriminator_Custom(n_classes=n_classes)
+            self.criterion_class = nn.CrossEntropyLoss()
 
-        # loss functions 
-        self.criterion_source = nn.BCELoss()
-        self.criterion_class = nn.NLLLoss()
-        
         self.std_dev = 0.02
 
         if torch.cuda.is_available():
@@ -292,6 +359,15 @@ class ACGAN:
 
         self.epoch = 0
 
+        self.fixed_labels = torch.randint(0, self.n_classes, (64,), dtype=torch.long)
+        self.fixed_noise = torch.randn(64, self.Generator.z_dim)
+        if self.cuda:
+            self.fixed_noise = self.fixed_noise.cuda()
+            self.fixed_labels = self.fixed_labels.cuda()
+
+        self.Discriminator.apply(self.init_weights)
+        self.Generator.apply(self.init_weights)
+
     def train(self, epochs=1, max_iter=100000, save_interval=1000, dataloaders=None):
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
@@ -311,19 +387,12 @@ class ACGAN:
         if not os.path.exists(self.save_dir):
             os.makedirs(self.save_dir)
 
-        self.Discriminator.apply(self.init_weights)
-        self.Generator.apply(self.init_weights)
-
         all_loss_G = 0
         all_loss_D = 0
         all_loss_A1 = 0
         all_loss_A2 = 0
 
-        self.fixed_labels = torch.randint(0, self.n_classes, (64,), dtype=torch.long)
-        self.fixed_noise = torch.randn(64, self.Generator.z_dim)
-        if self.cuda:
-            self.fixed_noise = self.fixed_noise.cuda()
-            self.fixed_labels = self.fixed_labels.cuda()
+        
 
         if self.epoch == 0:
             print(f"Starting training for {epochs} epochs...")

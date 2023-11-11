@@ -24,7 +24,7 @@ def main():
             f.write(str(idx) + "," + label + "\n")
             idx += 1
 
-    acgan = ACGAN(n_classes=num_of_classes, size="big")
+    acgan = ACGAN(n_classes=num_of_classes, size="big", image_size=image_size)
 
     acgan.train(epochs=100, max_iter=100000, save_interval=500, dataloaders=(trainloader, valloader, testloader))
 
