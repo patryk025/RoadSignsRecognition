@@ -7,6 +7,7 @@ from torch.utils.tensorboard import SummaryWriter
 from torchvision import transforms
 from PIL import Image
 import numpy as np
+from torch.autograd import Variable
 
 class ACGAN:
     def init_weights(self, m):
@@ -301,7 +302,7 @@ class ACGAN:
             validity = self.adv_layer(out)
             label = self.aux_layer(out)
 
-            return validity, label
+            return label, validity
 
     def __init__(self, size="small", z_dim=110, n_classes=10, image_size=128):
         super().__init__()
@@ -386,13 +387,13 @@ class ACGAN:
 
         if not os.path.exists(self.save_dir):
             os.makedirs(self.save_dir)
-
-        all_loss_G = 0
-        all_loss_D = 0
-        all_loss_A1 = 0
-        all_loss_A2 = 0
-
         
+        # shortcut for moving to CUDA
+        self.FloatTensor = torch.cuda.FloatTensor if self.cuda else torch.FloatTensor
+        self.LongTensor = torch.cuda.LongTensor if self.cuda else torch.LongTensor
+
+        self.valid_number = 1.0
+        self.fake_number = 0.0
 
         if self.epoch == 0:
             print(f"Starting training for {epochs} epochs...")
@@ -422,126 +423,89 @@ class ACGAN:
 
                 batch_size = data.size(0)
 
-                # generate tensor with ones
-                real_labels_tensor = torch.ones(batch_size)
-
-                if self.cuda:
-                    real_labels_tensor = real_labels_tensor.cuda()
-
-                # create fake source (zeroes)
-                fake_source = torch.zeros(batch_size)
-
-                if self.cuda:
-                    fake_source = fake_source.cuda()
-
-                #########################
-                # Step 1: update D model #
-                #########################
-
-                # train discriminator
-                self.Discriminator.zero_grad()
-
-                if self.cuda:
-                    data, labels = data.cuda(), labels.cuda()
+                valid_tensor = Variable(self.FloatTensor(batch_size).fill_(self.valid_number), requires_grad=False)
+                fake_tensor = Variable(self.FloatTensor(batch_size).fill_(self.fake_number), requires_grad=False)
                 
-                # clasify data
-                real_pred_class, real_pred = self.Discriminator(data)
+                real_images_tensor = Variable(data.type(self.FloatTensor))
+                labels_tensor = Variable(labels.type(self.LongTensor))
+
+                # Step 1: Train generator
+
+                self.gen_optimizer.zero_grad()
+
+                # generate noise and labels
+                z_vector = Variable(self.FloatTensor(np.random.normal(0, 1, (batch_size, self.Generator.z_dim))))
+                gen_labels = Variable(self.LongTensor(np.random.randint(0, self.n_classes, batch_size)))
+
+                gen_images = self.Generator(z_vector, gen_labels)
+
+                # validate generated images
+                predicted_class, validity = self.Discriminator(gen_images)
+
+                """
+                print(validity.shape)
+                print(valid_tensor.shape)
+                print(predicted_class.shape)
+                print(labels_tensor.shape)
+                """
+
+                # calculate loss
+                errG = self.criterion_source(validity, valid_tensor) + self.criterion_class(predicted_class, gen_labels)
+                errG = errG * 0.5
                 
-                # calculate discriminator loss
-                errD_source_real = self.criterion_source(real_pred, real_labels_tensor)
-                errD_label_real = self.criterion_class(real_pred_class, labels)
-                errD_real = errD_source_real + errD_label_real
-
-                # calculate accuracy
-                acc_label = self.calculate_accuracy(real_pred_class, labels)
-                acc_real = self.calculate_accuracy(real_pred, real_labels_tensor)
-
-                # BACKPROPAGATION BABY!!!
-                errD_real.backward()
-
-                D_x = real_pred.data.mean()
-
-                # generator vs discriminator: round 1
-                # random label
-                labels = torch.randint(0, self.n_classes, (batch_size,), dtype=torch.long)
-
-                # generate noise
-                noise = torch.randn(batch_size, self.Generator.z_dim)
-
-                if self.cuda:
-                    noise = noise.cuda()
-                    labels = labels.cuda()
-
-                # generate fake data
-                fake_data = self.Generator(noise, labels)
-
-                # create label tensor 
-                fake_label = labels
-
-                # classify fake data
-                fake_pred_class, fake_pred = self.Discriminator(fake_data.detach())
-                
-                # Windows full of problems
-                fake_pred_class = fake_pred_class.type(torch.FloatTensor)
-
-                if self.cuda:
-                    fake_pred_class = fake_pred_class.cuda()
-
-                # calculate generator/discriminator loss
-                errD_source_fake = self.criterion_source(fake_pred, fake_source)
-                errD_label_fake = self.criterion_class(fake_pred_class, fake_label)
-                errD_fake = errD_source_fake + errD_label_fake
-
-                # AND AGAIN BACKPROPAGATION!!! THIS IS MADNESS? NO, THIS IS SPARTA!!!
-                errD_fake.backward()
-
-                D_G_z1 = fake_pred.data.mean()
-                errD = errD_real + errD_fake
-
-                # update discriminator
-                self.dis_optimizer.step()
-
-                ##########################
-                # Step 2: update G model #
-                ##########################
-
-                # train generator
-                self.Generator.zero_grad()
-                
-                # generator vs discriminator: round 2
-                fake_pred_class, fake_pred = self.Discriminator(fake_data)
-
-                # calculate generator loss
-                errG_source = self.criterion_source(fake_pred, real_labels_tensor)
-                errG_label = self.criterion_class(fake_pred_class, fake_label)
-                errG = errG_source + errG_label
-
-                # AND ONE LAST TIME BACKPROPAGATION
+                # backpropagation, it's nice
                 errG.backward()
-
-                D_G_z2 = fake_pred.data.mean()
                 self.gen_optimizer.step()
 
-                # calculate average losses
-                all_loss_G += errG.item()
-                all_loss_D += errD.item()
-                all_loss_A1 += acc_real
-                all_loss_A2 += acc_label
-                avg_loss_G = all_loss_G / self.total_iterations
-                avg_loss_D = all_loss_D / self.total_iterations
-                avg_loss_A1 = all_loss_A1 / self.total_iterations
-                avg_loss_A2 = all_loss_A2 / self.total_iterations
+                # Step 2: Train discriminator
+                self.dis_optimizer.zero_grad()
+
+                # predict image
+                real_predicted_class, real_validity = self.Discriminator(real_images_tensor)
+                errD_real = self.criterion_source(real_validity, valid_tensor) + self.criterion_class(real_predicted_class, labels_tensor)
+                errD_real = errD_real * 0.5
+
+                # predict fake image
+                fake_predicted_class, fake_validity = self.Discriminator(gen_images)
+                errD_fake = self.criterion_source(fake_validity, fake_tensor) + self.criterion_class(fake_predicted_class, gen_labels)
+                errD_fake = errD_fake * 0.5
+
+                errD = errD_real + errD_fake
+                errD = errD * 0.5
+
+                all_predictions = np.concatenate([real_predicted_class.data.cpu().numpy(), fake_predicted_class.data.cpu().numpy()], axis=0)
+                all_labels = np.concatenate([labels.data.cpu().numpy(), gen_labels.data.cpu().numpy()], axis=0)
+
+                real_acc = self.calculate_accuracy(labels.cpu, real_predicted_class)
+                fake_acc = self.calculate_accuracy(gen_labels, fake_predicted_class)
+                d_acc = self.calculate_accuracy(all_labels, all_predictions)
+
+                real_val = self.calculate_accuracy(valid_tensor, real_validity)
+                fake_val = self.calculate_accuracy(fake_tensor, fake_validity)
+
+                all_val = np.concatenate([real_val.data.cpu().numpy(), fake_val.data.cpu().numpy()], axis=0)
+                all_real_val = np.concatenate([valid_tensor.data.cpu().numpy(), fake_tensor.data.cpu().numpy()], axis=0)
+
+                d_val = self.calculate_accuracy(all_real_val, all_val)
+
+                # backpropagation
+                errD.backward()
+                self.dis_optimizer.step()
 
                 self.writer.add_scalar('train/loss/G', errG.item(), self.total_iterations)
                 self.writer.add_scalar('train/loss/D', errD.item(), self.total_iterations)
-                self.writer.add_scalar('train/acc/real_fake', acc_real, self.total_iterations)
-                self.writer.add_scalar('train/acc/label', acc_label, self.total_iterations)
+                self.writer.add_scalar('train/acc/real_label', real_acc, self.total_iterations)
+                self.writer.add_scalar('train/acc/fake_label', fake_acc, self.total_iterations)
+                self.writer.add_scalar('train/acc/all_label', d_acc, self.total_iterations)
+                self.writer.add_scalar('train/acc/real_val', real_val, self.total_iterations)
+                self.writer.add_scalar('train/acc/fake_val', fake_val, self.total_iterations)
+                self.writer.add_scalar('train/acc/all_val', d_val, self.total_iterations)
 
                 if self.total_iterations % 50 == 0:
                     self.writer.flush()
 
                 # print progress
-                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {round(errD.item(), 4)} ({round(avg_loss_D, 4)}), Loss_G: {round(errG.item(), 4)} ({round(avg_loss_G, 4)}), D(x): {round(D_x.item(), 4)}, D(G(z)): {round(D_G_z1.item(), 4)} / {round(D_G_z2.item(), 4)}, Real_fake acc: {round(acc_real, 4)} ({round(avg_loss_A1, 4)}), Class acc: {round(acc_label, 4)} ({round(avg_loss_A2, 4)})")
+                print(f"Epoch: {epoch}/{epochs}, Iteration {self.total_iterations}, Batch {i}/{len(train_dataloader)}, Loss_D: {round(errD.item(), 4)}, Loss_G: {round(errG.item(), 4)}, Acc_real: {round(real_acc, 4)}, Acc_fake: {round(fake_acc, 4)}, Acc_mean: {round(d_acc, 4)}")
         
             print(f"Saving models at epoch {self.epoch}...")
             self.save_models()
@@ -576,86 +540,55 @@ class ACGAN:
         fig.savefig(f"{self.save_dir}/epoch_{self.epoch}_iter_{self.total_iterations}.png")
         plt.close()
 
-    def calculate_accuracy(self, predictions, labels):
-        if len(predictions.shape) > 1 and predictions.shape[1] > 1:
-            _, predicted = torch.max(predictions, dim=1)
-        else:
-            predicted = (predictions > 0.5).float()
-
-        correct = (predicted == labels).sum().item()
-        total = labels.size(0)
-        return correct / total
+    def calculate_accuracy(self, labels, predictions):
+        if isinstance(labels, torch.Tensor):
+            labels = labels.cpu().detach().numpy()
+        if isinstance(predictions, torch.Tensor):
+            predictions = predictions.cpu().detach().numpy()
+        print(predictions.shape)
+        print(predictions[0])
+        pred = np.argmax(predictions, axis=1)
+        acc = np.mean(pred == labels)
+        return acc
     
     def validate_model(self, dataloader):
-        self.Generator.eval()
         self.Discriminator.eval()
 
-        self.Generator.zero_grad()
-        self.Discriminator.zero_grad()
+        acc_lab = 0
+        acc_val = 0
 
-        val_loss_source = 0
-        val_loss_label = 0
-        correct_class = 0
-        correct_source = 0
-        total = 0
+        for i, (data, labels) in enumerate(dataloader):
+            batch_size = data.size(0)
 
-        with torch.no_grad():
-            for i, (data, labels) in enumerate(dataloader):
-                real_labels = torch.ones(data.size(0))
+            valid_tensor = Variable(self.FloatTensor(batch_size).fill_(self.valid_number), requires_grad=False)
+            
+            real_images_tensor = Variable(data.type(self.FloatTensor))
 
-                if self.cuda:
-                    data, labels = data.cuda(), labels.cuda()
-                    real_labels = real_labels.cuda()
+            predicted_class, validity = self.Discriminator(real_images_tensor)
 
-                classes, outputs = self.Discriminator(data)
-                val_loss_source += self.criterion_source(outputs, real_labels).item()
-                val_loss_label += self.criterion_class(classes, labels).item()
-                _, predicted_class = classes.max(1)
-                binary_outputs = torch.round(outputs)
-                _, predicted_source = binary_outputs.max(0)
-                total += labels.size(0)
-                correct_class += predicted_class.eq(labels).sum().item()
-                correct_source += predicted_source.eq(real_labels).sum().item()
+            val_loss_source = self.criterion_source(validity, valid_tensor)
+            val_loss_label = self.criterion_class(predicted_class, labels)
+            val_loss = val_loss_source + val_loss_label
+            val_loss = val_loss * 0.5
 
-        val_loss_source /= len(dataloader)
-        val_loss_label /= len(dataloader)
+            validity = torch.round(validity)
 
-        # ignore loss for source, labels are more important for now
-        if val_loss_label < self.best_val_loss:
-            self.best_val_loss = val_loss_label
-            metadata = {
-                'n_classes': self.n_classes,
-                'epochs': self.epoch,
-                'total_iterations': self.total_iterations,
-                'test_noise': self.fixed_noise,
-                'test_label': self.fixed_labels
-            }
-            torch.save({
-                'model_state_dict': self.Discriminator.state_dict(),
-                'optimizer_state_dict': self.dis_optimizer.state_dict(),
-                'metadata': metadata
-            }, os.path.join(self.save_dir, 'D_model_best.pth'))
-            torch.save({
-                'model_state_dict': self.Generator.state_dict(),
-                'optimizer_state_dict': self.gen_optimizer.state_dict(),
-                'metadata': metadata
-            }, os.path.join(self.save_dir, 'G_model_best.pth'))
+            acc_lab += self.calculate_accuracy(labels, predicted_class)
+            acc_val += self.calculate_accuracy(valid_tensor, validity)
 
-        self.save_generated_images()
+        acc_val = acc_val / (i + 1)
+        acc_lab = acc_lab / (i + 1)
 
-        self.Generator.train()
+        acc = (acc_lab + acc_val) / 2
+
+        self.writer.add_scalar('val/loss/D', val_loss.item(), self.total_iterations)
+        self.writer.add_scalar('val/acc/label', acc_lab, self.total_iterations)
+        self.writer.add_scalar('val/acc/val', acc_val, self.total_iterations)
+        self.writer.add_scalar('val/acc/all', acc, self.total_iterations)
+
+        print(f"Validation accuracy: {acc_lab*100:.2f}%/{acc_val*100:.2f}% ({acc*100:.2f}%)")
         self.Discriminator.train()
-
-        self.writer.add_scalar('val/loss/source', val_loss_source, self.total_iterations)
-        self.writer.add_scalar('val/loss/label', val_loss_label, self.total_iterations)
-        self.writer.add_scalar('val/acc/label', correct_class / total, self.total_iterations)
-        self.writer.add_scalar('val/acc/source', correct_source / total, self.total_iterations)
-
-        self.writer.flush()
-
-        print(f"Val loss source: {val_loss_source}, val loss label: {val_loss_label}, acc label: {correct_class / total}, acc source: {correct_source / total}")
-        return val_loss_source, val_loss_label, correct_class / total, correct_source / total
-
+    
     def save_models(self):
         metadata = {
             'n_classes': self.n_classes,
