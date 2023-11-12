@@ -486,22 +486,22 @@ class ACGAN:
                 fake_acc = self.calculate_accuracy(gen_labels_numpy, fake_predicted_numpy)
                 d_acc = self.calculate_accuracy(all_labels, all_predictions)
 
-                real_val = self.calculate_accuracy(valid_numpy, real_validity_numpy)
-                fake_val = self.calculate_accuracy(fake_numpy, fake_validity_numpy)
+                real_val = self.calculate_accuracy(valid_numpy, real_validity_numpy, type="validity")
+                fake_val = self.calculate_accuracy(fake_numpy, fake_validity_numpy, type="validity")
 
                 all_val = np.concatenate([real_validity_numpy, fake_validity_numpy], axis=0)
                 all_real_val = np.concatenate([valid_numpy, fake_numpy], axis=0)
 
-                d_val = self.calculate_accuracy(all_real_val, all_val)
+                d_val = self.calculate_accuracy(all_real_val, all_val, type="validity")
 
                 self.writer.add_scalar('train/loss/G', errG.item(), self.total_iterations)
                 self.writer.add_scalar('train/loss/D', errD.item(), self.total_iterations)
                 self.writer.add_scalar('train/acc/real_label', real_acc, self.total_iterations)
                 self.writer.add_scalar('train/acc/fake_label', fake_acc, self.total_iterations)
                 self.writer.add_scalar('train/acc/all_label', d_acc, self.total_iterations)
-                self.writer.add_scalar('train/acc/real_val', real_val, self.total_iterations)
-                self.writer.add_scalar('train/acc/fake_val', fake_val, self.total_iterations)
-                self.writer.add_scalar('train/acc/all_val', d_val, self.total_iterations)
+                self.writer.add_scalar('train/acc/real_validity', real_val, self.total_iterations)
+                self.writer.add_scalar('train/acc/fake_validity', fake_val, self.total_iterations)
+                self.writer.add_scalar('train/acc/all_validity', d_val, self.total_iterations)
 
                 if self.total_iterations % 50 == 0:
                     self.writer.flush()
@@ -542,14 +542,20 @@ class ACGAN:
         fig.savefig(f"{self.save_dir}/epoch_{self.epoch}_iter_{self.total_iterations}.png")
         plt.close()
 
-    def calculate_accuracy(self, labels, predictions):
+    def calculate_accuracy(self, labels, predictions, type="class"):
         if isinstance(labels, torch.Tensor):
             labels = labels.detach().cpu().numpy()
         if isinstance(predictions, torch.Tensor):
             predictions = predictions.detach().cpu().numpy()
 
-        pred = np.argmax(predictions, axis=1)
-        acc = np.mean(pred == labels)
+        if type == "class":
+            pred = np.argmax(predictions, axis=1)
+            acc = np.mean(pred == labels)
+        elif type == "validity":
+            pred = np.round(predictions)
+            acc = np.mean(pred == labels)
+        else:
+            acc = 0
         return acc
     
     def validate_model(self, dataloader):
@@ -561,21 +567,22 @@ class ACGAN:
         for i, (data, labels) in enumerate(dataloader):
             batch_size = data.size(0)
 
-            valid_tensor = Variable(self.FloatTensor(batch_size).fill_(self.valid_number, 1), requires_grad=False)
+            valid_tensor = Variable(self.FloatTensor(batch_size, 1).fill_(self.valid_number), requires_grad=False)
             
             real_images_tensor = Variable(data.type(self.FloatTensor))
+            labels_tensor = Variable(labels.type(self.LongTensor))
 
             predicted_class, validity = self.Discriminator(real_images_tensor)
 
             val_loss_source = self.criterion_source(validity, valid_tensor)
-            val_loss_label = self.criterion_class(predicted_class, labels)
+            val_loss_label = self.criterion_class(predicted_class, labels_tensor)
             val_loss = val_loss_source + val_loss_label
             val_loss = val_loss * 0.5
 
             validity = torch.round(validity)
 
             acc_lab += self.calculate_accuracy(labels, predicted_class)
-            acc_val += self.calculate_accuracy(valid_tensor, validity)
+            acc_val += self.calculate_accuracy(valid_tensor, validity, "validity")
 
         acc_val = acc_val / (i + 1)
         acc_lab = acc_lab / (i + 1)
@@ -584,7 +591,7 @@ class ACGAN:
 
         self.writer.add_scalar('val/loss/D', val_loss.item(), self.total_iterations)
         self.writer.add_scalar('val/acc/label', acc_lab, self.total_iterations)
-        self.writer.add_scalar('val/acc/val', acc_val, self.total_iterations)
+        self.writer.add_scalar('val/acc/validity', acc_val, self.total_iterations)
         self.writer.add_scalar('val/acc/all', acc, self.total_iterations)
 
         print(f"Validation accuracy: {acc_lab*100:.2f}%/{acc_val*100:.2f}% ({acc*100:.2f}%)")
