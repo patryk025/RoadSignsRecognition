@@ -8,6 +8,7 @@ from torchvision import transforms
 from PIL import Image
 import numpy as np
 from torch.autograd import Variable
+from torchinfo import summary
 
 class ACGAN:
     def init_weights(self, m):
@@ -595,6 +596,9 @@ class ACGAN:
         self.writer.add_scalar('val/acc/all', acc, self.total_iterations)
 
         print(f"Validation accuracy: {acc_lab*100:.2f}%/{acc_val*100:.2f}% ({acc*100:.2f}%)")
+        
+        self.save_generated_images()
+        
         self.Discriminator.train()
     
     def save_models(self):
@@ -657,11 +661,11 @@ class ACGAN:
                 if isinstance(v, torch.Tensor):
                     state[k] = v.cuda()
 
-    def classify(self, image):
+    def classify(self, image, image_size=128):
         self.Discriminator.eval()
 
         transform = transforms.Compose([
-            transforms.Resize((128, 128)),
+            transforms.Resize((image_size, image_size)),
             transforms.ToTensor(),
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
         ])

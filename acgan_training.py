@@ -4,11 +4,11 @@ from utils.acgan_dataset import ACGANDataset
 def main():
     print("ACGAN Training")
 
-    image_size = 128
+    image_size = 32
 
     print(f"Loading dataset with image size {image_size}x{image_size}...")
 
-    dataset = ACGANDataset(root="../dataset/rozpoznawanie", image_size=128)
+    dataset = ACGANDataset(root="../dataset/rozpoznawanie", image_size=image_size)
 
     trainloader, valloader, testloader = dataset.loader(batch_size=64, shuffle=True, num_workers=2)
 
