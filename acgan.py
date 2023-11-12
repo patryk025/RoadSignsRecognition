@@ -228,7 +228,7 @@ class ACGAN:
 
             self.sigmoid = nn.Sigmoid()
 
-            self.softmax = nn.Softmax()
+            self.softmax = nn.Softmax(dim=1)
         
         def forward(self, input):
             x = self.conv1(input)
@@ -245,9 +245,11 @@ class ACGAN:
     # architecture definition for Generator and Discriminator from https://github.com/eriklindernoren/PyTorch-GAN/blob/master/implementations/acgan/acgan.py
     # MIT License
     class Generator_Custom(nn.Module):
-        def __init__(self, z_dim=110, n_classes=11):
+        def __init__(self, z_dim=110, n_classes=11, image_size=128):
+            super().__init__()
             self.z_dim = z_dim
             self.n_classes = n_classes
+            self.image_size = image_size
             self.label_emb = nn.Embedding(self.n_classes, self.z_dim)
 
             self.init_size = self.image_size // 4  # Initial size before upsampling
@@ -277,6 +279,7 @@ class ACGAN:
 
     class Discriminator_Custom(nn.Module):
         def __init__(self, image_size=128, n_classes=11):
+            super().__init__()
             self.n_classes = n_classes
             def discriminator_block(in_filters, out_filters, bn=True):
                 block = [nn.Conv2d(in_filters, out_filters, 3, 2, 1), nn.LeakyReLU(0.2, inplace=True), nn.Dropout2d(0.25)]
@@ -294,7 +297,7 @@ class ACGAN:
             ds_size = image_size // 2 ** 4
 
             self.adv_layer = nn.Sequential(nn.Linear(128 * ds_size ** 2, 1), nn.Sigmoid())
-            self.aux_layer = nn.Sequential(nn.Linear(128 * ds_size ** 2, self.n_classes), nn.Softmax())
+            self.aux_layer = nn.Sequential(nn.Linear(128 * ds_size ** 2, self.n_classes), nn.Softmax(dim=1))
 
         def forward(self, img):
             out = self.conv_blocks(img)
@@ -321,7 +324,7 @@ class ACGAN:
             self.Discriminator = self.Discriminator_CIFAR_10(n_classes=n_classes)
         elif size == "custom":
             self.Generator = self.Generator_Custom(z_dim=z_dim, n_classes=n_classes, image_size=image_size)
-            self.Discriminator = self.Discriminator_Custom(n_classes=n_classes)
+            self.Discriminator = self.Discriminator_Custom(n_classes=n_classes, image_size=image_size)
             self.criterion_class = nn.CrossEntropyLoss()
 
         self.std_dev = 0.02
@@ -423,8 +426,8 @@ class ACGAN:
 
                 batch_size = data.size(0)
 
-                valid_tensor = Variable(self.FloatTensor(batch_size).fill_(self.valid_number), requires_grad=False)
-                fake_tensor = Variable(self.FloatTensor(batch_size).fill_(self.fake_number), requires_grad=False)
+                valid_tensor = Variable(self.FloatTensor(batch_size, 1).fill_(self.valid_number), requires_grad=False)
+                fake_tensor = Variable(self.FloatTensor(batch_size, 1).fill_(self.fake_number), requires_grad=False)
                 
                 real_images_tensor = Variable(data.type(self.FloatTensor))
                 labels_tensor = Variable(labels.type(self.LongTensor))
@@ -442,16 +445,8 @@ class ACGAN:
                 # validate generated images
                 predicted_class, validity = self.Discriminator(gen_images)
 
-                """
-                print(validity.shape)
-                print(valid_tensor.shape)
-                print(predicted_class.shape)
-                print(labels_tensor.shape)
-                """
-
                 # calculate loss
-                errG = self.criterion_source(validity, valid_tensor) + self.criterion_class(predicted_class, gen_labels)
-                errG = errG * 0.5
+                errG = 0.5 * self.criterion_source(validity, valid_tensor) + self.criterion_class(predicted_class, gen_labels)
                 
                 # backpropagation, it's nice
                 errG.backward()
@@ -462,35 +457,42 @@ class ACGAN:
 
                 # predict image
                 real_predicted_class, real_validity = self.Discriminator(real_images_tensor)
-                errD_real = self.criterion_source(real_validity, valid_tensor) + self.criterion_class(real_predicted_class, labels_tensor)
-                errD_real = errD_real * 0.5
+                errD_real = (self.criterion_source(real_validity, valid_tensor) + self.criterion_class(real_predicted_class, labels_tensor)) / 2
 
                 # predict fake image
-                fake_predicted_class, fake_validity = self.Discriminator(gen_images)
-                errD_fake = self.criterion_source(fake_validity, fake_tensor) + self.criterion_class(fake_predicted_class, gen_labels)
-                errD_fake = errD_fake * 0.5
+                fake_predicted_class, fake_validity = self.Discriminator(gen_images.detach())
+                errD_fake = (self.criterion_source(fake_validity, fake_tensor) + self.criterion_class(fake_predicted_class, gen_labels)) / 2
 
-                errD = errD_real + errD_fake
-                errD = errD * 0.5
-
-                all_predictions = np.concatenate([real_predicted_class.data.cpu().numpy(), fake_predicted_class.data.cpu().numpy()], axis=0)
-                all_labels = np.concatenate([labels.data.cpu().numpy(), gen_labels.data.cpu().numpy()], axis=0)
-
-                real_acc = self.calculate_accuracy(labels.cpu, real_predicted_class)
-                fake_acc = self.calculate_accuracy(gen_labels, fake_predicted_class)
-                d_acc = self.calculate_accuracy(all_labels, all_predictions)
-
-                real_val = self.calculate_accuracy(valid_tensor, real_validity)
-                fake_val = self.calculate_accuracy(fake_tensor, fake_validity)
-
-                all_val = np.concatenate([real_val.data.cpu().numpy(), fake_val.data.cpu().numpy()], axis=0)
-                all_real_val = np.concatenate([valid_tensor.data.cpu().numpy(), fake_tensor.data.cpu().numpy()], axis=0)
-
-                d_val = self.calculate_accuracy(all_real_val, all_val)
+                errD = (errD_real + errD_fake) / 2
 
                 # backpropagation
                 errD.backward()
                 self.dis_optimizer.step()
+
+                real_predicted_numpy = real_predicted_class.data.cpu().numpy()
+                fake_predicted_numpy = fake_predicted_class.data.cpu().numpy()
+                labels_numpy = labels.data.cpu().numpy()
+                gen_labels_numpy = gen_labels.data.cpu().numpy()
+                
+                real_validity_numpy = real_validity.data.cpu().numpy()
+                fake_validity_numpy = fake_validity.data.cpu().numpy()
+                valid_numpy = valid_tensor.data.cpu().numpy()
+                fake_numpy = fake_tensor.data.cpu().numpy()
+
+                all_predictions = np.concatenate([real_predicted_numpy, fake_predicted_numpy], axis=0)
+                all_labels = np.concatenate([labels_numpy, gen_labels_numpy], axis=0)
+
+                real_acc = self.calculate_accuracy(labels_numpy, real_predicted_numpy)
+                fake_acc = self.calculate_accuracy(gen_labels_numpy, fake_predicted_numpy)
+                d_acc = self.calculate_accuracy(all_labels, all_predictions)
+
+                real_val = self.calculate_accuracy(valid_numpy, real_validity_numpy)
+                fake_val = self.calculate_accuracy(fake_numpy, fake_validity_numpy)
+
+                all_val = np.concatenate([real_validity_numpy, fake_validity_numpy], axis=0)
+                all_real_val = np.concatenate([valid_numpy, fake_numpy], axis=0)
+
+                d_val = self.calculate_accuracy(all_real_val, all_val)
 
                 self.writer.add_scalar('train/loss/G', errG.item(), self.total_iterations)
                 self.writer.add_scalar('train/loss/D', errD.item(), self.total_iterations)
@@ -542,11 +544,10 @@ class ACGAN:
 
     def calculate_accuracy(self, labels, predictions):
         if isinstance(labels, torch.Tensor):
-            labels = labels.cpu().detach().numpy()
+            labels = labels.detach().cpu().numpy()
         if isinstance(predictions, torch.Tensor):
-            predictions = predictions.cpu().detach().numpy()
-        print(predictions.shape)
-        print(predictions[0])
+            predictions = predictions.detach().cpu().numpy()
+
         pred = np.argmax(predictions, axis=1)
         acc = np.mean(pred == labels)
         return acc
@@ -560,7 +561,7 @@ class ACGAN:
         for i, (data, labels) in enumerate(dataloader):
             batch_size = data.size(0)
 
-            valid_tensor = Variable(self.FloatTensor(batch_size).fill_(self.valid_number), requires_grad=False)
+            valid_tensor = Variable(self.FloatTensor(batch_size).fill_(self.valid_number, 1), requires_grad=False)
             
             real_images_tensor = Variable(data.type(self.FloatTensor))
 
