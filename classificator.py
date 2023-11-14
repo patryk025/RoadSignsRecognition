@@ -1,6 +1,8 @@
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import os
+from torch.utils.tensorboard import SummaryWriter
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -53,8 +55,87 @@ class Classificator:
         self.num_classes = num_classes
         self.image_size = image_size
 
-    def train(self, dataloaders = None, epochs = 10, save_interval = 50, early_stop = False):
+    def train(self, dataloaders = None, epochs = 10, save_interval = 50, early_stop = False, patience=5):
         if dataloaders is None:
-            return None
+            print("No dataloader provided. Aborting...")
+            return
         
-        self.model.train()
+        self.writer = SummaryWriter()
+        
+        train_dataloader, val_dataloader, test_dataloader = None, None, None
+
+        if len(dataloaders) == 3:
+            train_dataloader, val_dataloader, test_dataloader = dataloaders
+        elif len(dataloaders) == 2:
+            train_dataloader, test_dataloader = dataloaders
+        else:
+            train_dataloader = dataloaders
+
+        if not os.path.exists(self.save_dir):
+            os.makedirs(self.save_dir)
+
+        best_val_loss = float('inf')
+        epochs_no_improve = 0
+
+        for epoch in range(epochs):
+            self.model.train()  # ustawienie modelu w tryb treningowy
+            running_loss = 0.0
+
+            for i, (inputs, labels) in enumerate(train_dataloader):
+                inputs, labels = inputs.to(self.device), labels.to(self.device)
+
+                self.optimizer.zero_grad()  # zerowanie gradientów
+
+                outputs = self.model(inputs)  # przekazanie danych przez sieć
+                loss = self.criterion(outputs, labels)  # obliczenie straty
+                loss.backward()  # propagacja wsteczna błędu
+                self.optimizer.step()  # aktualizacja parametrów modelu
+
+                running_loss += loss.item()
+
+            avg_train_loss = running_loss / len(train_dataloader)
+            print(f'Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}')
+
+            if val_dataloader is not None:
+                print('Validating...')
+                self.model.eval()  # ustawienie modelu w tryb walidacji
+                val_loss = 0.0
+                with torch.no_grad():  # wyłączenie obliczania gradientów
+                    for inputs, labels in val_dataloader:
+                        inputs, labels = inputs.to(self.device), labels.to(self.device)
+
+                        outputs = self.model(inputs)
+                        loss = self.criterion(outputs, labels)
+
+                        val_loss += loss.item()
+
+                avg_val_loss = val_loss / len(val_dataloader)
+                print(f'Epoch {epoch+1}/{epochs}, Validation Loss: {avg_val_loss:.4f}')
+
+            if val_dataloader is not None and avg_val_loss < best_val_loss:
+                best_val_loss = avg_val_loss
+                torch.save(self.model.state_dict(), 'best_model.pth')
+                epochs_no_improve = 0
+            elif early_stop:
+                epochs_no_improve += 1
+                if epochs_no_improve == patience:
+                    print("Early stopping triggered")
+                    break
+        if test_dataloader is not None:
+            print('Testing...')
+            self.model.eval()  # ustawienie modelu w tryb walidacji
+            val_loss = 0.0
+            with torch.no_grad():  # wyłączenie obliczania gradientów
+                for inputs, labels in val_dataloader:
+                    inputs, labels = inputs.to(self.device), labels.to(self.device)
+
+                    outputs = self.model(inputs)
+                    loss = self.criterion(outputs, labels)
+
+                    val_loss += loss.item()
+
+            avg_val_loss = val_loss / len(val_dataloader)
+            print(f'Epoch {epoch+1}/{epochs}, Validation Loss: {avg_val_loss:.4f}')
+            
+        # Zapisanie modelu po treningu
+        torch.save(self.model.state_dict(), 'model.pth')
