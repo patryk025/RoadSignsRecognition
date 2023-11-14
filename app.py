@@ -10,6 +10,9 @@ from PIL import Image
 import cv2
 import time
 import numpy as np
+import json
+import re
+import tensorflow as tf
 
 # Inicjalizacja zmiennej do przechowywania logów.
 if 'debug_text' not in st.session_state:
@@ -21,6 +24,20 @@ debug2_log = st.empty()
 datatables = []
 
 detection_model_path = 'yolov5/runs/train/yolo_road_det/weights/best.pt'
+
+def kerasClassify(model_keras, classes_binding, classes_descriptions, image):
+    image = image.resize((30,30))
+    image = np.expand_dims(image, axis=0)
+    image = np.array(image)
+    pred = model_keras.predict(image)
+    classes_x = str(np.argmax(pred, axis=1)[0])
+    code = classes_binding[classes_x]
+    code = re.sub(r'-B-', '/', code)
+    try:
+        resolved_class = classes_descriptions[code]
+    except KeyError:
+        resolved_class = code
+    return resolved_class
 
 def writeDebug():
     parts = st.session_state.debug_text.split("[datatable]")
@@ -195,7 +212,19 @@ def imageInput(device, src):
             detections = filter_detected_signs(detections)
             frame = draw_boxes(image_np, detections)
             frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-            # TODO: use detections to recognize signs
+
+            for _, row in detections.iterrows():
+                    xmin = int(row['xmin'])
+                    ymin = int(row['ymin'])
+                    xmax = int(row['xmax'])
+                    ymax = int(row['ymax'])
+                    
+                    cropped_img = frame.crop((xmin, ymin, xmax, ymax))
+                    
+                    class_label = kerasClassify(cropped_img)
+                    
+                    detections.at[_, 'class_label'] = class_label
+
             datatables.append(detections)
             st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
             writeDebug()
@@ -235,7 +264,19 @@ def imageInput(device, src):
                 detections = filter_detected_signs(detections)
                 frame = draw_boxes(image_np, detections)
                 frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-                # TODO: use detections to recognize signs
+                
+                for _, row in detections.iterrows():
+                    xmin = int(row['xmin'])
+                    ymin = int(row['ymin'])
+                    xmax = int(row['xmax'])
+                    ymax = int(row['ymax'])
+                    
+                    cropped_img = frame.crop((xmin, ymin, xmax, ymax))
+                    
+                    class_label = kerasClassify(cropped_img)
+                    
+                    detections.at[_, 'class_label'] = class_label
+
                 datatables.append(detections)
                 st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
                 writeDebug()
@@ -245,6 +286,7 @@ def imageInput(device, src):
                 # --Display prediction
                 img_ = Image.open(os.path.join('data/outputs', os.path.basename(image_file)))
                 st.image(img_, caption='Wynik z YOLO')
+
 
 
 def videoInput(device, src):
@@ -271,8 +313,22 @@ def videoInput(device, src):
             st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
             writeDebug()
             redirectModel(model, device)
+
+            with tf.device('/GPU:0'):
+                model_keras = tf.keras.models.load_model('traffic_classifier.h5')
+            classes_binding = json.load(open("translator.json"))
+            classes_descriptions = {}
+
+            file = open("translator_znaki.csv", encoding='utf-8')
+            for i in file:
+                parts = i.split(",")
+                code = parts[0]
+                description = "".join(parts[1:])
+                classes_descriptions[code] = code + " - " + description.replace("\"", "")
+
             statistics = st.empty()
             frame_holder = st.empty()
+            datatable_holder = st.empty()
             
             video_stream = cv2.VideoCapture(videopath)
             fps = video_stream.get(cv2.CAP_PROP_FPS)
@@ -303,12 +359,35 @@ def videoInput(device, src):
                     start_time = time.time()
                     detections = detect_signs(model=model, frame=frame)
                     detections = filter_detected_signs(detections)
+                    frame_backup = frame
                     frame = draw_boxes(frame, detections)
-                    # TODO: use detections to recognize signs
+
+                    for _, row in detections.iterrows():
+                        xmin = int(row['xmin'])
+                        ymin = int(row['ymin'])
+                        xmax = int(row['xmax'])
+                        ymax = int(row['ymax'])
+
+                        if isinstance(frame_backup, np.ndarray):
+                            frame_backup = Image.fromarray(cv2.cvtColor(frame_backup, cv2.COLOR_BGR2RGB))
+                        
+                        cropped_img = frame_backup.crop((xmin, ymin, xmax, ymax))
+                        
+                        class_label = kerasClassify(model_keras, classes_binding, classes_descriptions, cropped_img)
+                        
+                        detections.at[_, 'class_label'] = class_label
+                    
+                    #datatables.append(detections)
+                    #st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
+                    #writeDebug()
+
                     stop_time = time.time()
                     frame = cv2.cvtColor(np.array(frame), cv2.COLOR_RGB2BGR)
                     frame_holder.image(frame)
                     frame_no += 1
+
+                    # print detections
+                    datatable_holder.dataframe(detections)
                     
                     mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
                     print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low)
