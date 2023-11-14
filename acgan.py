@@ -8,7 +8,6 @@ from torchvision import transforms
 from PIL import Image
 import numpy as np
 from torch.autograd import Variable
-from torchinfo import summary
 
 class ACGAN:
     def init_weights(self, m):
@@ -631,7 +630,6 @@ class ACGAN:
         generator = torch.load(g_model_path)
 
         self.n_classes = discriminator['metadata']['n_classes']
-        self.Discriminator = self.Discriminator_ImageNet(n_classes=self.n_classes)
 
         self.Discriminator.load_state_dict(discriminator['model_state_dict'])
         self.dis_optimizer.load_state_dict(discriminator['optimizer_state_dict'])
@@ -695,7 +693,7 @@ class ACGAN:
     def generate(self, class_id):
         self.Generator.eval()
 
-        noise = torch.randn(1, self.z_dim)
+        noise = torch.randn(1, self.Generator.z_dim)
         if self.cuda:
             noise = noise.cuda()
 
