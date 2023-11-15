@@ -54,6 +54,7 @@ class Classificator:
 
         self.num_classes = num_classes
         self.image_size = image_size
+        self.save_dir = "saved_models"
 
     def train(self, dataloaders = None, epochs = 10, save_interval = 50, early_stop = False, patience=5):
         if dataloaders is None:
@@ -79,7 +80,6 @@ class Classificator:
 
         for epoch in range(epochs):
             self.model.train()
-            running_loss = 0.0
 
             for i, (inputs, labels) in enumerate(train_dataloader):
                 inputs, labels = inputs.to(self.device), labels.to(self.device)
@@ -91,8 +91,6 @@ class Classificator:
                 loss.backward()
                 self.optimizer.step()
 
-                running_loss += loss.item()
-
                 _, predicted = torch.max(outputs, 1)
                 correct = (predicted == labels).sum().item()
                 running_accuracy = correct / inputs.size(0)
@@ -100,36 +98,42 @@ class Classificator:
                 self.writer.add_scalar('accuracy/train', running_accuracy, epoch * len(train_dataloader) + i)
                 self.writer.add_scalar('loss/train', loss.item(), epoch * len(train_dataloader) + i)
 
-            avg_train_loss = running_loss / len(train_dataloader)
-            print(f'Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}')
+                print(f'Epoch {epoch+1}/{epochs}, Step {i+1}/{len(train_dataloader)}, training loss: {loss.item():.4f}, Accuracy: {running_accuracy*100:.2f}%')
 
-            if val_dataloader is not None:
-                print('Validating...')
-                self.model.eval()  # ustawienie modelu w tryb walidacji
-                val_loss = 0.0
-                with torch.no_grad():  # wyłączenie obliczania gradientów
-                    for inputs, labels in val_dataloader:
-                        inputs, labels = inputs.to(self.device), labels.to(self.device)
+                if (epoch * len(train_dataloader) + i) % save_interval == 0:
+                    self.writer.flush()
 
-                        outputs = self.model(inputs)
-                        loss = self.criterion(outputs, labels)
+                if val_dataloader is not None:
+                    print('Validating...')
+                    self.model.eval()
+                    val_loss = 0.0
+                    correct = 0
+                    with torch.no_grad():
+                        for inputs, labels in val_dataloader:
+                            inputs, labels = inputs.to(self.device), labels.to(self.device)
 
-                        val_loss += loss.item()
+                            outputs = self.model(inputs)
+                            loss = self.criterion(outputs, labels)
 
-                avg_val_loss = val_loss / len(val_dataloader)
-                print(f'Epoch {epoch+1}/{epochs}, Validation Loss: {avg_val_loss:.4f}')
+                            val_loss += loss.item()
 
-                self.writer.add_scalar('loss/val', avg_val_loss, epoch)
+                            _, predicted = torch.max(outputs, 1)
+                            correct += (predicted == labels).sum().item()
 
-            if val_dataloader is not None and avg_val_loss < best_val_loss:
-                best_val_loss = avg_val_loss
-                torch.save(self.model.state_dict(), 'best_model.pth')
-                epochs_no_improve = 0
-            elif early_stop:
-                epochs_no_improve += 1
-                if epochs_no_improve == patience:
-                    print("Early stopping triggered")
-                    break
+                    avg_val_loss = val_loss / len(val_dataloader)
+                    print(f'Epoch {epoch+1}/{epochs}, Validation Loss: {avg_val_loss:.4f}')
+
+                    self.writer.add_scalar('loss/val', avg_val_loss, epoch)
+
+                if val_dataloader is not None and avg_val_loss < best_val_loss:
+                    best_val_loss = avg_val_loss
+                    torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
+                    epochs_no_improve = 0
+                elif early_stop:
+                    epochs_no_improve += 1
+                    if epochs_no_improve == patience:
+                        print("Early stopping triggered")
+                        break
         if test_dataloader is not None:
             print('Testing...')
             self.model.eval()  # ustawienie modelu w tryb walidacji
@@ -144,7 +148,7 @@ class Classificator:
                     val_loss += loss.item()
 
             avg_val_loss = val_loss / len(val_dataloader)
-            print(f'Epoch {epoch+1}/{epochs}, Validation Loss: {avg_val_loss:.4f}')
+            print(f'Testing Loss: {avg_val_loss:.4f}')
             
         # Zapisanie modelu po treningu
         torch.save(self.model.state_dict(), 'model.pth')

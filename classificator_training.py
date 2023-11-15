@@ -24,9 +24,9 @@ def main():
             f.write(str(idx) + "," + label + "\n")
             idx += 1
 
-    acgan = Classificator(n_classes=num_of_classes, image_size=image_size)
+    classificator = Classificator(n_classes=num_of_classes, image_size=image_size)
 
-    acgan.train(epochs=100, save_interval=500, dataloaders=(trainloader, valloader, testloader))
+    classificator.train(epochs=100, save_interval=500, dataloaders=(trainloader, valloader, testloader))
 
 if __name__ == '__main__':
     main()
