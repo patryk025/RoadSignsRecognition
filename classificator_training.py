@@ -26,7 +26,7 @@ def main():
 
     acgan = Classificator(n_classes=num_of_classes, image_size=image_size)
 
-    acgan.train(epochs=100, max_iter=100000, save_interval=500, dataloaders=(trainloader, valloader, testloader))
+    acgan.train(epochs=100, save_interval=500, dataloaders=(trainloader, valloader, testloader))
 
 if __name__ == '__main__':
     main()

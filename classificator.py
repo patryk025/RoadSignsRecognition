@@ -78,20 +78,27 @@ class Classificator:
         epochs_no_improve = 0
 
         for epoch in range(epochs):
-            self.model.train()  # ustawienie modelu w tryb treningowy
+            self.model.train()
             running_loss = 0.0
 
             for i, (inputs, labels) in enumerate(train_dataloader):
                 inputs, labels = inputs.to(self.device), labels.to(self.device)
 
-                self.optimizer.zero_grad()  # zerowanie gradientów
+                self.optimizer.zero_grad()
 
-                outputs = self.model(inputs)  # przekazanie danych przez sieć
-                loss = self.criterion(outputs, labels)  # obliczenie straty
-                loss.backward()  # propagacja wsteczna błędu
-                self.optimizer.step()  # aktualizacja parametrów modelu
+                outputs = self.model(inputs)
+                loss = self.criterion(outputs, labels)
+                loss.backward()
+                self.optimizer.step()
 
                 running_loss += loss.item()
+
+                _, predicted = torch.max(outputs, 1)
+                correct = (predicted == labels).sum().item()
+                running_accuracy = correct / inputs.size(0)
+
+                self.writer.add_scalar('accuracy/train', running_accuracy, epoch * len(train_dataloader) + i)
+                self.writer.add_scalar('loss/train', loss.item(), epoch * len(train_dataloader) + i)
 
             avg_train_loss = running_loss / len(train_dataloader)
             print(f'Epoch {epoch+1}/{epochs}, Train Loss: {avg_train_loss:.4f}')
@@ -111,6 +118,8 @@ class Classificator:
 
                 avg_val_loss = val_loss / len(val_dataloader)
                 print(f'Epoch {epoch+1}/{epochs}, Validation Loss: {avg_val_loss:.4f}')
+
+                self.writer.add_scalar('loss/val', avg_val_loss, epoch)
 
             if val_dataloader is not None and avg_val_loss < best_val_loss:
                 best_val_loss = avg_val_loss
