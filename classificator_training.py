@@ -24,7 +24,7 @@ def main():
             f.write(str(idx) + "," + label + "\n")
             idx += 1
 
-    classificator = Classificator(n_classes=num_of_classes, image_size=image_size)
+    classificator = Classificator(num_classes=num_of_classes, image_size=image_size)
 
     classificator.train(epochs=100, save_interval=500, dataloaders=(trainloader, valloader, testloader))
 

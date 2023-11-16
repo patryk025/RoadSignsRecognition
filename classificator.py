@@ -130,36 +130,36 @@ class Classificator:
                 if self.total_iterations % save_interval == 0:
                     self.writer.flush()
 
-                if val_dataloader is not None:
-                    print('Validating...')
-                    avg_val_loss, accuracy = self.test_model(val_dataloader)
+            if val_dataloader is not None:
+                print('Validating...')
+                avg_val_loss, accuracy = self.test_model(val_dataloader)
 
-                    print(f'Epoch {epoch+1}/{epochs}, validation Loss: {avg_val_loss:.4f}, accuracy: {accuracy*100:.2f}%')
+                print(f'Epoch {epoch+1}/{epochs}, validation Loss: {avg_val_loss:.4f}, accuracy: {accuracy*100:.2f}%')
 
-                    self.writer.add_scalar('loss/val', avg_val_loss, self.total_iterations)
-                    self.writer.add_scalar('accuracy/val', accuracy, self.total_iterations)
-                    self.writer.flush()
+                self.writer.add_scalar('loss/val', avg_val_loss, self.total_iterations)
+                self.writer.add_scalar('accuracy/val', accuracy, self.total_iterations)
+                self.writer.flush()
 
-                    if avg_val_loss < best_val_loss:
-                        best_val_loss = avg_val_loss
-                        torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
-                        epochs_no_improve = 0
-                    elif early_stop:
-                        epochs_no_improve += 1
-                        if epochs_no_improve == patience:
-                            print("Early stopping triggered")
+                if avg_val_loss < best_val_loss:
+                    best_val_loss = avg_val_loss
+                    torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
+                    epochs_no_improve = 0
+                elif early_stop:
+                    epochs_no_improve += 1
+                    if epochs_no_improve == patience:
+                        print("Early stopping triggered")
 
-                            print('Testing...')
-                            avg_test_loss, accuracy = self.test_model(test_dataloader)
+                        print('Testing...')
+                        avg_test_loss, accuracy = self.test_model(test_dataloader)
 
-                            print(f'testing Loss: {avg_test_loss:.4f}, accuracy: {accuracy*100:.2f}%')
+                        print(f'testing Loss: {avg_test_loss:.4f}, accuracy: {accuracy*100:.2f}%')
 
-                            self.writer.add_scalar('loss/test', avg_test_loss, self.total_iterations)
-                            self.writer.add_scalar('accuracy/test', accuracy, self.total_iterations)
-                            self.writer.flush()
+                        self.writer.add_scalar('loss/test', avg_test_loss, self.total_iterations)
+                        self.writer.add_scalar('accuracy/test', accuracy, self.total_iterations)
+                        self.writer.flush()
 
-                            self.save_models(final=True)
-                            return
+                        self.save_models(final=True)
+                        return
         if test_dataloader is not None:
             print('Testing...')
             avg_test_loss, accuracy = self.test_model(test_dataloader)
