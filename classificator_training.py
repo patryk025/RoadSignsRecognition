@@ -24,9 +24,9 @@ def main():
             f.write(str(idx) + "," + label + "\n")
             idx += 1
             
-    classificator = Classificator(num_classes=94, image_size=image_size)
+    classificator = Classificator(num_classes=num_of_classes, image_size=image_size)
 
-    classificator.train(epochs=100, save_interval=500, dataloaders=(trainloader, valloader, testloader), early_stop=True)
+    classificator.train(epochs=100, dataloaders=(trainloader, valloader, testloader), early_stop=True)
 
 if __name__ == '__main__':
     main()

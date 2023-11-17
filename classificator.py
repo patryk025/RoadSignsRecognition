@@ -82,7 +82,7 @@ class Classificator:
 
         return avg_loss, accuracy
 
-    def train(self, dataloaders = None, epochs = 10, save_interval = 50, early_stop = False, patience=5):
+    def train(self, dataloaders = None, epochs = 10, early_stop = False, patience=5):
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
             return
@@ -105,6 +105,7 @@ class Classificator:
         epochs_no_improve = 0
 
         for epoch in range(self.epoch, epochs):
+            self.epoch = epoch
             self.model.train()
 
             for i, (inputs, labels) in enumerate(train_dataloader):
@@ -140,9 +141,6 @@ class Classificator:
                 self.writer.add_scalar('accuracy/val', accuracy, self.total_iterations)
                 self.writer.flush()
 
-                if self.total_iterations % save_interval == 0:
-                    self.save_models()
-
                 if avg_val_loss < best_val_loss:
                     best_val_loss = avg_val_loss
                     torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
@@ -162,8 +160,9 @@ class Classificator:
                         self.writer.add_scalar('accuracy/test', accuracy, self.total_iterations)
                         self.writer.flush()
 
-                        self.save_models(final=True)
+                        self.save_models(custom_name="final_model", final=True)
                         return
+            self.save_models()
         if test_dataloader is not None:
             print('Testing...')
             avg_test_loss, accuracy = self.test_model(test_dataloader)
