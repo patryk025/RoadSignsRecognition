@@ -13,6 +13,7 @@ import numpy as np
 import json
 import re
 import tensorflow as tf
+from classificator import Classificator
 
 # Inicjalizacja zmiennej do przechowywania logów.
 if 'debug_text' not in st.session_state:
@@ -24,6 +25,7 @@ debug2_log = st.empty()
 datatables = []
 
 detection_model_path = 'yolov5/runs/train/yolo_road_det/weights/best.pt'
+classification_model_path = 'saved_models/best_model.pt'
 
 def kerasClassify(model_keras, classes_binding, classes_descriptions, image):
     image = image.resize((30,30))
@@ -183,6 +185,14 @@ def imageInput(device, src):
     st.session_state.debug_text += 'Entering imageInput function.  \n  '
     writeDebug()
 
+    classificator = Classificator(image_size=32)
+    classificator.load_model(model_path=classification_model_path, labels_path="labels.csv")
+
+    model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
+    st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
+    writeDebug()
+    redirectModel(model, device)
+
     if src == 'Wrzuć swoje dane':
         image_file = st.file_uploader("Wrzuć obraz", type=['png', 'jpeg', 'jpg'])
         col1, col2 = st.columns(2)
@@ -203,8 +213,6 @@ def imageInput(device, src):
             image_np = np.array(img.convert('RGB'))
             image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
 
-            # call Model prediction--
-            model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
             st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
             writeDebug()
             redirectModel(model, device)
@@ -213,6 +221,8 @@ def imageInput(device, src):
             frame = draw_boxes(image_np, detections)
             frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
+            images_to_analyze = []
+
             for _, row in detections.iterrows():
                     xmin = int(row['xmin'])
                     ymin = int(row['ymin'])
@@ -220,10 +230,12 @@ def imageInput(device, src):
                     ymax = int(row['ymax'])
                     
                     cropped_img = frame.crop((xmin, ymin, xmax, ymax))
+
+                    images_to_analyze.append(cropped_img)
                     
-                    class_label = kerasClassify(cropped_img)
-                    
-                    detections.at[_, 'class_label'] = class_label
+                    # detections.at[_, 'class_label'] = class_label
+
+            classificator.classify(images_to_analyze)
 
             datatables.append(detections)
             st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
@@ -251,12 +263,6 @@ def imageInput(device, src):
             st.image(img, caption='Wybrany obraz', use_column_width='always')
         with col2:
             if image_file is not None and submit:
-                # call Model prediction--
-                model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
-                st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
-                writeDebug()
-                redirectModel(model, device)
-
                 image_np = np.array(img.convert('RGB'))
                 image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
 
@@ -264,6 +270,8 @@ def imageInput(device, src):
                 detections = filter_detected_signs(detections)
                 frame = draw_boxes(image_np, detections)
                 frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+
+                images_to_analyze = []
                 
                 for _, row in detections.iterrows():
                     xmin = int(row['xmin'])
@@ -273,9 +281,11 @@ def imageInput(device, src):
                     
                     cropped_img = frame.crop((xmin, ymin, xmax, ymax))
                     
-                    class_label = kerasClassify(cropped_img)
+                    images_to_analyze.append(cropped_img)
                     
-                    detections.at[_, 'class_label'] = class_label
+                    # detections.at[_, 'class_label'] = class_label
+                
+                classificator.classify(images_to_analyze)
 
                 datatables.append(detections)
                 st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
@@ -295,6 +305,14 @@ def videoInput(device, src):
     st.session_state.debug_text += 'Entering videoInput function.  \n  '
     writeDebug()
 
+    classificator = Classificator(image_size=32)
+    classificator.load_model(model_path=classification_model_path, labels_path="labels.csv")
+    
+    model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
+    st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
+    writeDebug()
+    redirectModel(model, device)
+
     if src == 'Wrzuć swoje dane':
         video_file = st.file_uploader("Wrzuć film", type=['mp4', 'avi', 'mov', 'mpeg'])
         col1 = st.columns(1)
@@ -309,13 +327,6 @@ def videoInput(device, src):
             st.session_state.debug_text += f'Video saved at: {videopath}  \n  '
             writeDebug()
 
-            model = torch.hub.load('./yolov5', 'custom', path=detection_model_path, source='local')
-            st.session_state.debug_text += f'YOLO model loaded from {detection_model_path}  \n  '
-            writeDebug()
-            redirectModel(model, device)
-
-            with tf.device('/GPU:0'):
-                model_keras = tf.keras.models.load_model('traffic_classifier.h5')
             classes_binding = json.load(open("translator.json"))
             classes_descriptions = {}
 
@@ -362,6 +373,8 @@ def videoInput(device, src):
                     frame_backup = frame
                     frame = draw_boxes(frame, detections)
 
+                    images_to_analyze = []
+
                     for _, row in detections.iterrows():
                         xmin = int(row['xmin'])
                         ymin = int(row['ymin'])
@@ -373,9 +386,11 @@ def videoInput(device, src):
                         
                         cropped_img = frame_backup.crop((xmin, ymin, xmax, ymax))
                         
-                        class_label = kerasClassify(model_keras, classes_binding, classes_descriptions, cropped_img)
+                        images_to_analyze.append(cropped_img)
                         
-                        detections.at[_, 'class_label'] = class_label
+                        # detections.at[_, 'class_label'] = class_label
+
+                    classificator.classify(images_to_analyze)
                     
                     #datatables.append(detections)
                     #st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
