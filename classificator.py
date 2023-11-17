@@ -4,6 +4,9 @@ import torch.optim as optim
 import os
 from torch.utils.tensorboard import SummaryWriter
 from torchinfo import summary
+from PIL import Image
+from torchvision import transforms
+import numpy as np
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -58,7 +61,35 @@ class Classificator:
         self.epoch = 0
         self.total_iterations = 0
 
-        self.model.summary(self.image_size)
+    def classify(self, image):
+        transform = transforms.Compose([
+            transforms.Resize((self.image_size, self.image_size)),
+            transforms.ToTensor(),
+            transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
+        ])
+
+        if isinstance(image, str):
+            if not os.path.exists(image):
+                raise FileNotFoundError(f"File {image} not found")
+            image = Image.open(image)
+
+        if isinstance(image, np.ndarray):
+            image = Image.fromarray(image)
+
+        if isinstance(image, Image.Image):
+            image = transform(image)
+
+        if not torch.is_tensor(image):
+            image = torch.tensor(image, dtype=torch.float32)
+
+        if len(image.shape) == 3:
+            image = image.unsqueeze(0)
+
+        image = image.to(self.device)
+        outputs = self.model(image)
+        _, predicted = torch.max(outputs, 1)
+
+        return predicted.item()
 
     def test_model(self, dataloader):
         self.model.eval()
@@ -83,6 +114,8 @@ class Classificator:
         return avg_loss, accuracy
 
     def train(self, dataloaders = None, epochs = 10, early_stop = False, patience=5):
+        self.model.summary(self.image_size)
+
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
             return
@@ -204,8 +237,15 @@ class Classificator:
 
         self.num_classes = model['metadata']['n_classes']
 
+        # resize last layer
+        num_ftrs = self.model.classifier[-1].in_features
+        self.model.classifier[-1] = nn.Linear(num_ftrs, self.num_classes)
+
         self.model.load_state_dict(model['model_state_dict'])
-        self.optimizer.load_state_dict(model['optimizer_state_dict'])
+        try:
+            self.optimizer.load_state_dict(model['optimizer_state_dict'])
+        except:
+            pass
 
         self.epoch = model['metadata']['epochs']
         self.total_iterations = model['metadata']['total_iterations']
@@ -217,3 +257,5 @@ class Classificator:
             for k, v in state.items():
                 if isinstance(v, torch.Tensor):
                     state[k] = v.to(self.device)
+
+        self.model.summary(self.image_size)
