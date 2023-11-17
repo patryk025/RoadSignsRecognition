@@ -1,6 +1,7 @@
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader, random_split, Subset
 from tqdm import tqdm
+import random
 
 class DatasetDataloader:
     def __init__(self, root, image_size):
@@ -10,6 +11,26 @@ class DatasetDataloader:
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
         ])
         self.dataset = datasets.ImageFolder(root=root, transform=transform)
+
+    def debug(self, subset):
+        print(f"Dataset: {len(self.dataset)}")
+        print(f"Subset: {len(subset)}")
+
+        # get imgs
+        indices = subset.indices
+        imgs = [self.dataset.imgs[i] for i in indices]
+        classes = [self.dataset[i][1] for i in indices]
+
+        classes_binding = subset.dataset.class_to_idx
+
+        # show first 15 imgs path for each class
+        for class_label in classes_binding.keys():
+            class_idx = classes_binding[class_label]
+            class_indices = [i for i, label in enumerate(classes) if label == class_idx]
+            class_imgs = [imgs[i] for i in class_indices[:15]]
+            print(f"Class: {class_label}")
+            print(class_imgs)
+        
 
     def loader(self, batch_size, shuffle=True, num_workers=0):
         train_split_rate, val_split_rate, test_split_rate = 0.8, 0.1, 0.1
@@ -44,6 +65,8 @@ class DatasetDataloader:
         train_dataset = Subset(self.dataset, train_indices)
         val_dataset = Subset(self.dataset, val_indices)
         test_dataset = Subset(self.dataset, test_indices)
+
+        self.debug(val_dataset)
             
         return DataLoader(train_dataset, batch_size=batch_size, shuffle=shuffle, num_workers=num_workers), \
                DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=num_workers), \

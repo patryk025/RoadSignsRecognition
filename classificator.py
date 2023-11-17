@@ -3,6 +3,7 @@ import torch.nn as nn
 import torch.optim as optim
 import os
 from torch.utils.tensorboard import SummaryWriter
+from torchinfo import summary
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -43,6 +44,9 @@ class Classificator:
             out = self.fc2(out)
             out = self.softmax(out)
             return out
+        
+        def summary(self, image_size):
+            summary(self, (64, 3, image_size, image_size))
 
     def __init__(self, num_classes=10, image_size=32):
         self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
@@ -58,6 +62,8 @@ class Classificator:
         self.save_dir = "saved_models"
         self.epoch = 0
         self.total_iterations = 0
+
+        self.model.summary(self.image_size)
 
     def test_model(self, dataloader):
         self.model.eval()
