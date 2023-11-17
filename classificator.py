@@ -61,7 +61,7 @@ class Classificator:
         self.epoch = 0
         self.total_iterations = 0
 
-    def classify(self, image):
+    def image_to_tensor(self, image):
         transform = transforms.Compose([
             transforms.Resize((self.image_size, self.image_size)),
             transforms.ToTensor(),
@@ -82,14 +82,29 @@ class Classificator:
         if not torch.is_tensor(image):
             image = torch.tensor(image, dtype=torch.float32)
 
-        if len(image.shape) == 3:
-            image = image.unsqueeze(0)
+        return image
+
+    def classify(self, image):
+        if isinstance(image, list):
+            images = []
+            for img in image:
+                img = self.image_to_tensor(img)
+                images.append(img)
+            image = torch.stack(images)
+        else:
+            image = self.image_to_tensor(image)
+
+            if len(image.shape) == 3:
+                image = image.unsqueeze(0)
 
         image = image.to(self.device)
         outputs = self.model(image)
         _, predicted = torch.max(outputs, 1)
 
-        return predicted.item()
+        predicted_classes_idx = predicted.tolist()
+        predicted_classes = [self.classifier_labels[idx] for idx in predicted_classes_idx]
+
+        return predicted_classes
 
     def test_model(self, dataloader):
         self.model.eval()
@@ -232,7 +247,7 @@ class Classificator:
                 'metadata': metadata
             }, os.path.join(self.save_dir, f"{name}.pt"))
 
-    def load_model(self, model_path):
+    def load_model(self, model_path, labels_path):
         model = torch.load(model_path)
 
         self.num_classes = model['metadata']['n_classes']
@@ -257,5 +272,12 @@ class Classificator:
             for k, v in state.items():
                 if isinstance(v, torch.Tensor):
                     state[k] = v.to(self.device)
+
+        self.classifier_labels = {}
+
+        with open(labels_path, "r") as f:
+            for line in f:
+                idx, label = line.strip().split(",")
+                self.classifier_labels[int(idx)] = label
 
         self.model.summary(self.image_size)
