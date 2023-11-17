@@ -7,43 +7,38 @@ from torchinfo import summary
 
 class Classificator:
     class ConvNet(nn.Module):
-        def __init__(self, num_classes, image_size=32):
+        def __init__(self, num_classes=10, image_size=32):
             super(Classificator.ConvNet, self).__init__()
-            
-            self.layer1 = nn.Sequential(
-                nn.Conv2d(in_channels=3, out_channels=32, kernel_size=5, stride=1, padding=2),
-                nn.ReLU(),
-                nn.Conv2d(in_channels=32, out_channels=32, kernel_size=5, stride=1, padding=2),
-                nn.ReLU(),
+
+            self.features = nn.Sequential(
+                nn.Conv2d(3, 32, kernel_size=5, stride=1, padding=2),
+                nn.ReLU(inplace=True),
+                nn.Conv2d(32, 32, kernel_size=5, stride=1, padding=2),
+                nn.ReLU(inplace=True),
                 nn.MaxPool2d(kernel_size=2, stride=2),
-                nn.Dropout(0.25)
-            )
-            
-            self.layer2 = nn.Sequential(
-                nn.Conv2d(in_channels=32, out_channels=64, kernel_size=3, stride=1, padding=1),
-                nn.ReLU(),
-                nn.Conv2d(in_channels=64, out_channels=64, kernel_size=3, stride=1, padding=1),
-                nn.ReLU(),
+                nn.Dropout2d(p=0.25),
+                nn.Conv2d(32, 64, kernel_size=3, stride=1, padding=1),
+                nn.ReLU(inplace=True),
+                nn.Conv2d(64, 64, kernel_size=3, stride=1, padding=1),
+                nn.ReLU(inplace=True),
                 nn.MaxPool2d(kernel_size=2, stride=2),
-                nn.Dropout(0.25)
+                nn.Dropout2d(p=0.25),
             )
 
             self.image_size = image_size // 4
-            
-            self.fc1 = nn.Linear(64 * self.image_size**2, 256)
-            self.drop = nn.Dropout(0.5)
-            self.fc2 = nn.Linear(256, num_classes)
-            self.softmax = nn.Softmax(dim=1)
+
+            self.classifier = nn.Sequential(
+                nn.Linear(64 * self.image_size * self.image_size, 256),
+                nn.ReLU(inplace=True),
+                nn.Dropout(p=0.5),
+                nn.Linear(256, num_classes),
+            )
 
         def forward(self, x):
-            out = self.layer1(x)
-            out = self.layer2(out)
-            out = out.view(out.size(0), -1)  # Flatten the output
-            out = self.fc1(out)
-            out = self.drop(out)
-            out = self.fc2(out)
-            out = self.softmax(out)
-            return out
+            x = self.features(x)
+            x = x.view(x.size(0), -1)
+            x = self.classifier(x)
+            return x
         
         def summary(self, image_size):
             summary(self, (64, 3, image_size, image_size))
@@ -133,8 +128,7 @@ class Classificator:
 
                 print(f'Epoch {epoch+1}/{epochs}, Step {i+1}/{len(train_dataloader)}, training loss: {loss.item():.4f}, accuracy: {running_accuracy*100:.2f}%')
 
-                if self.total_iterations % save_interval == 0:
-                    self.writer.flush()
+            self.writer.flush()
 
             if val_dataloader is not None:
                 print('Validating...')
@@ -146,9 +140,13 @@ class Classificator:
                 self.writer.add_scalar('accuracy/val', accuracy, self.total_iterations)
                 self.writer.flush()
 
+                if self.total_iterations % save_interval == 0:
+                    self.save_models()
+
                 if avg_val_loss < best_val_loss:
                     best_val_loss = avg_val_loss
                     torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
+                    self.save_models(custom_name="best_model", final=True)
                     epochs_no_improve = 0
                 elif early_stop:
                     epochs_no_improve += 1
