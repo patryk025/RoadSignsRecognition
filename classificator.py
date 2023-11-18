@@ -7,6 +7,7 @@ from torchinfo import summary
 from PIL import Image
 from torchvision import transforms
 import numpy as np
+import re
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -104,7 +105,11 @@ class Classificator:
         _, predicted = torch.max(outputs, 1)
 
         predicted_classes_idx = predicted.tolist()
-        predicted_classes = [self.classifier_labels[idx] for idx in predicted_classes_idx]
+        
+        if len(self.classifier_labels) > 0:
+            predicted_classes = [self.classifier_labels[idx] for idx in predicted_classes_idx]
+        else:
+            predicted_classes = predicted_classes_idx
 
         return predicted_classes
 
@@ -250,7 +255,7 @@ class Classificator:
             }, os.path.join(self.save_dir, f"{name}.pt"))
 
     def load_model(self, model_path, labels_path):
-        model = torch.load(model_path)
+        model = torch.load(model_path, map_location=self.device)
 
         self.num_classes = model['metadata']['n_classes']
 
@@ -276,10 +281,12 @@ class Classificator:
                     state[k] = v.to(self.device)
 
         self.classifier_labels = {}
-
-        with open(labels_path, "r") as f:
-            for line in f:
-                idx, label = line.strip().split(",")
-                self.classifier_labels[int(idx)] = label
+        
+        if labels_path:
+            with open(labels_path, "r") as f:
+                for line in f:
+                    idx, label = line.strip().split(",")
+                    label = re.sub(r'-B-', '/', label)
+                    self.classifier_labels[int(idx)] = label
 
         self.model.summary(self.image_size)
