@@ -86,6 +86,8 @@ class Classificator:
 
     def classify(self, image):
         if isinstance(image, list):
+            if len(image) == 0:
+                return []
             images = []
             for img in image:
                 img = self.image_to_tensor(img)
