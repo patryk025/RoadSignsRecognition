@@ -167,3 +167,7 @@ yolov5/
 data/
 images/
 traffic_classifier.h5
+test_rozpoznawanie
+best.pt
+runs
+saved_models
