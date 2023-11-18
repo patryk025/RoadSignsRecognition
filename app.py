@@ -235,7 +235,9 @@ def imageInput(device, src):
                     
                     # detections.at[_, 'class_label'] = class_label
 
-            classificator.classify(images_to_analyze)
+            class_label = classificator.classify(images_to_analyze)
+
+            detections['class_label'] = class_label
 
             datatables.append(detections)
             st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
@@ -285,7 +287,9 @@ def imageInput(device, src):
                     
                     # detections.at[_, 'class_label'] = class_label
                 
-                classificator.classify(images_to_analyze)
+                class_label = classificator.classify(images_to_analyze)
+
+                detections['class_label'] = class_label
 
                 datatables.append(detections)
                 st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
@@ -390,7 +394,9 @@ def videoInput(device, src):
                         
                         # detections.at[_, 'class_label'] = class_label
 
-                    classificator.classify(images_to_analyze)
+                    class_label = classificator.classify(images_to_analyze)
+
+                    detections['class_label'] = class_label
                     
                     #datatables.append(detections)
                     #st.session_state.debug_text += f'Model prediction:  \n  [datatable]'
