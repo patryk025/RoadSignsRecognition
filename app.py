@@ -3,17 +3,13 @@ import os
 from datetime import datetime
 from io import *
 
-import pandas as pd
 import streamlit as st
 import torch
 from PIL import Image
 import cv2
 import time
-import numpy as np
-import json
-import re
-import tensorflow as tf
 from road_sign_recognizer import RoadSignRecognizer
+from collections import deque
 
 debug_log = st.markdown("")
 
@@ -32,7 +28,9 @@ def print_video_statistics(
     current_fps, 
     average_fps,
     one_percent_low, 
-    point_one_percent_low
+    point_one_percent_low,
+    capped_fps,
+    frame_skip_rate
 ):
     print_text = f"""Video statistics:
 Using {"CPU" if not torch.cuda.is_available() else "GPU"}
@@ -42,6 +40,8 @@ Skipped frames: {skipped_frames} ({round(skipped_frames/frame_count*100,2)}%)
 Mean frame processing time: {round(mean_frame_time*1000,2)} ms
 Max frame processing time: {round(max_frame_time*1000,2)} ms
 Min frame processing time: {round(min_frame_time*1000,2)} ms
+Is FPS capped: {capped_fps}
+Frame skip rate: {frame_skip_rate}
 Current processing FPS: {round(current_fps,2)}
 Average FPS: {round(average_fps,2)}
 1% low: {round(one_percent_low,2)} FPS
@@ -169,8 +169,8 @@ def videoInput(device, src):
             road_sign_recognizer.writeDebug(f'Video saved at: {videopath}\n')
 
             statistics = st.empty()
-            debug_datatable = st.markdown("")
             frame_holder = st.empty()
+            debug_datatable = st.markdown("")
 
             road_sign_recognizer.debug_info_element = debug_datatable
             
@@ -178,14 +178,15 @@ def videoInput(device, src):
             fps = video_stream.get(cv2.CAP_PROP_FPS)
             frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
 
-            if device != 'cuda':
-                frame_skip_rate = 6
-            else:
-                frame_skip_rate = 0
+            frame_skip_rate = 0
             skipped_frames = 0
 
             frame_no = 0
             frame_time_limit = 1 / fps
+
+            frame_processing_times = deque(maxlen=30)
+            capped_fps = False
+
             while video_stream.isOpened():
                 start_frame_processing_time = time.time()
                 ret, frame = video_stream.read()
@@ -195,6 +196,15 @@ def videoInput(device, src):
                             frame_no += 1
                             skipped_frames += 1
                             stop_frame_processing_time = time.time()
+
+                            frame_processing_times.append(stop_frame_processing_time - start_frame_processing_time)
+
+                            avg_processing_time = sum(frame_processing_times) / len(frame_processing_times)
+
+                            if avg_processing_time > frame_time_limit:
+                                frame_skip_rate = min(frame_skip_rate + 1, 0.75 * fps)
+                            elif avg_processing_time < frame_time_limit / 2 and frame_skip_rate > 0:
+                                frame_skip_rate = max(frame_skip_rate - 1, 0)
 
                             time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
                             continue
@@ -215,7 +225,7 @@ def videoInput(device, src):
                     frame_no += 1
 
                     mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
-                    print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low)
+                    print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low, capped_fps, frame_skip_rate)
                 else:
                     break
 
@@ -224,6 +234,9 @@ def videoInput(device, src):
                 # if processing is faster than real video frame time wait for a while
                 if stop_frame_processing_time - start_frame_processing_time < frame_time_limit:
                     time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
+                    capped_fps = True
+                else:
+                    capped_fps = False
                 
                 
 
