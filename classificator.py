@@ -8,6 +8,7 @@ from PIL import Image
 from torchvision import transforms
 import numpy as np
 import re
+import torch.nn.functional as F
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -88,7 +89,7 @@ class Classificator:
     def classify(self, image):
         if isinstance(image, list):
             if len(image) == 0:
-                return []
+                return ([], [])
             images = []
             for img in image:
                 img = self.image_to_tensor(img)
@@ -102,16 +103,18 @@ class Classificator:
 
         image = image.to(self.device)
         outputs = self.model(image)
-        _, predicted = torch.max(outputs, 1)
+        probabilities = F.softmax(outputs, dim=1)
+        max_probs, predicted = torch.max(probabilities, 1)
 
         predicted_classes_idx = predicted.tolist()
+        max_probs = max_probs.tolist()
         
         if len(self.classifier_labels) > 0:
             predicted_classes = [self.classifier_labels[idx] for idx in predicted_classes_idx]
         else:
             predicted_classes = predicted_classes_idx
 
-        return predicted_classes
+        return predicted_classes, max_probs
 
     def test_model(self, dataloader):
         self.model.eval()
@@ -287,6 +290,7 @@ class Classificator:
                 for line in f:
                     idx, label = line.strip().split(",")
                     label = re.sub(r'-B-', '/', label)
+                    label = re.sub(r'-C-', '/', label)
                     self.classifier_labels[int(idx)] = label
 
         self.model.summary(self.image_size)
