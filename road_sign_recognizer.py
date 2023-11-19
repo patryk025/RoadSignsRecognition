@@ -2,9 +2,11 @@ import torch
 from classificator import Classificator
 import pandas as pd
 from PIL import Image
+from io import BytesIO
 import cv2
 from log_holder import LogHolder
 import numpy as np
+import base64
 
 class RoadSignRecognizer:
     def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda'):
@@ -32,7 +34,7 @@ class RoadSignRecognizer:
             if isinstance(message, pd.DataFrame):
                 message = self.dataframeToMarkdown(message) + '\n'
             self.log_holder.add_log(message)
-            self.debug_info_element.write(str(self.log_holder))
+            self.debug_info_element.write(str(self.log_holder), unsafe_allow_html=True)
 
     def dataframeToMarkdown(self, df):
         return df.to_markdown()
@@ -86,6 +88,17 @@ class RoadSignRecognizer:
                 ymax = int(row['ymax'])
                 cv2.rectangle(image, (xmin, ymin), (xmax, ymax), (255, 0, 0), 2)
         return image
+    
+    def image_to_base64(self, pil_image):
+        buffered = BytesIO()
+        pil_image = pil_image.convert("RGB")
+        pil_image.save(buffered, format="JPEG")
+        return base64.b64encode(buffered.getvalue()).decode()
+
+    def filter_classifications(self, classifications):
+        if classifications is None:
+            return None
+        return classifications[classifications.class_confidence > 0.5]
 
     def recognize(self, image_path=None, image=None):
         if image_path is not None:
@@ -96,29 +109,22 @@ class RoadSignRecognizer:
 
         detections = self.filter_detected_signs(detections)
 
-        if isinstance(image, np.ndarray):
-            image_np = image.copy()
-        else:
-            image_np = np.array(image.convert('RGB'))
-            image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
-        
-        frame = self.draw_boxes(image_np, detections)
-
-        frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-
         images_to_analyze = []
 
         for _, row in detections.iterrows():
-                xmin = int(row['xmin'])
-                ymin = int(row['ymin'])
-                xmax = int(row['xmax'])
-                ymax = int(row['ymax'])
-                
-                cropped_img = frame.crop((xmin, ymin, xmax, ymax))
+            xmin = int(row['xmin'])
+            ymin = int(row['ymin'])
+            xmax = int(row['xmax'])
+            ymax = int(row['ymax'])
 
-                images_to_analyze.append(cropped_img)
+            if isinstance(image, np.ndarray):
+                cropped_img = Image.fromarray(image[ymin:ymax, xmin:xmax])
+            else:
+                cropped_img = image.crop((xmin, ymin, xmax, ymax))
 
-        class_label = self.classificator_model.classify(images_to_analyze)
+            images_to_analyze.append(cropped_img)
+
+        class_label, probs = self.classificator_model.classify(images_to_analyze)
 
         for i in range(len(class_label)):
             try:
@@ -128,5 +134,29 @@ class RoadSignRecognizer:
                 pass
 
         detections['class_label'] = class_label
+        detections['class_confidence'] = probs
+        detections['image'] = images_to_analyze
+
+        detections = self.filter_classifications(detections)
+
+        # round probs to 2 decimals
+        detections['class_confidence'] = detections['class_confidence'].apply(lambda x: f"{round(x*100, 2)} %")
+
+        # sort by class_label
+        detections = detections.sort_values(by='class_label')
+
+        if isinstance(image, np.ndarray):
+            image_np = image.copy()
+        else:
+            image_np = np.array(image.convert('RGB'))
+            image_np = cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR)
+
+        frame = self.draw_boxes(image_np, detections)
+
+        frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+
+        detections.drop(['xmin', 'ymin', 'xmax', 'ymax', 'confidence', 'class', 'name'], axis=1, inplace=True)
+
+        detections['image'] = detections['image'].apply(lambda img: f"<img style='width: 64px; height: auto;' src=\"data:image/jpeg;base64,{self.image_to_base64(img)}\" />")
 
         return detections, frame

@@ -78,6 +78,9 @@ class Classificator:
         if isinstance(image, np.ndarray):
             image = Image.fromarray(image)
 
+        # convert to RGB
+        image = image.convert("RGB")
+
         if isinstance(image, Image.Image):
             image = transform(image)
 
