@@ -114,6 +114,8 @@ C-11,nakaz jazdy z prawej lub lewej strony znaku
 C-12,ruch okrężny
 C-13,droga dla rowerów
 C-13a,koniec drogi dla rowerów
+C-13/16,droga dla pieszych i rowerzystów
+C-13a/16a,koniec drogi dla pieszych i rowerzystów
 C-14,prędkość minimalna
 C-15,koniec minimalnej prędkości
 C-16,droga dla pieszych
@@ -162,6 +164,7 @@ D-24,telefon
 D-25,poczta
 D-26,stacja obsługi technicznej
 D-26a,wulkanizacja
+D-26b,myjnia
 D-26c,toaleta publiczna
 D-27,bufet lub kawiarnia
 D-28,restauracja
@@ -200,6 +203,7 @@ D-52,strefa ruchu
 D-53,koniec strefy ruchu
 D-54,strefa czystego transportu
 D-55,koniec strefy czystego transportu
+D-tablica,tablica informacyjne
 E-1,tablica przeddrogowskazowa
 E-1a,tablica przeddrogowskazowa na autostradzie
 E-1b,tablica przeddrogowskazowa przed wjazdem na autostradę
