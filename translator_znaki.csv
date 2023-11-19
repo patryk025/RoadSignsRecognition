@@ -158,8 +158,8 @@ D-21a,policja
 D-22,punkt opatrunkowy
 D-23,stacja paliwowa
 D-23a,stacja paliwowa tylko z gazem do napędu pojazdów
-D-23b,stacja paliwowa z punktem ładowania pojazdów elektrycznych[8]
-D-23c,punkt ładowania pojazdów elektrycznych[8]
+D-23b,stacja paliwowa z punktem ładowania pojazdów elektrycznych
+D-23c,punkt ładowania pojazdów elektrycznych
 D-24,telefon
 D-25,poczta
 D-26,stacja obsługi technicznej
@@ -175,7 +175,7 @@ D-32,pole biwakowe
 D-33,schronisko młodzieżowe
 D-34,punkt informacji turystycznej
 D-34a,informacja radiowa o ruchu drogowym
-D-34b,zbiorcza tablica informacyjna[8]
+D-34b,zbiorcza tablica informacyjna
 D-35,przejście podziemne dla pieszych
 D-35a,schody ruchome w dół
 D-36,przejście nadziemne dla pieszych
@@ -188,8 +188,8 @@ D-40,strefa zamieszkania
 D-41,koniec strefy zamieszkania
 D-42,obszar zabudowany
 D-43,koniec obszaru zabudowanego
-D-44,strefa płatnego parkowania lub śródmiejska strefa płatnego parkowania[8]
-D-45,koniec strefy płatnego parkowania lub śródmiejskiej strefy płatnego parkowania[8]
+D-44,strefa płatnego parkowania lub śródmiejska strefa płatnego parkowania
+D-45,koniec strefy płatnego parkowania lub śródmiejskiej strefy płatnego parkowania
 D-46,droga wewnętrzna
 D-47,koniec drogi wewnętrznej
 D-48,zmiana pierwszeństwa
@@ -262,9 +262,9 @@ F-13,przejazd tranzytowy
 F-14a,tablica wskaźnikowa na autostradzie umieszczana w odległości 300 m przed pasem wyłączania
 F-14b,tablica wskaźnikowa na autostradzie umieszczana w odległości 200 m przed pasem wyłączania
 F-14c,tablica wskaźnikowa na autostradzie umieszczana w odległości 100 m przed pasem wyłączania
-F-14d,tablica wskaźnikowa na drodze ekspresowej umieszczana w odległości 300 m przed pasem wyłączania[8]
-F-14e,tablica wskaźnikowa na drodze ekspresowej umieszczana w odległości 200 m przed pasem wyłączania[8]
-F-14f,tablica wskaźnikowa na drodze ekspresowej umieszczana w odległości 100 m przed pasem wyłączania[8]
+F-14d,tablica wskaźnikowa na drodze ekspresowej umieszczana w odległości 300 m przed pasem wyłączania
+F-14e,tablica wskaźnikowa na drodze ekspresowej umieszczana w odległości 200 m przed pasem wyłączania
+F-14f,tablica wskaźnikowa na drodze ekspresowej umieszczana w odległości 100 m przed pasem wyłączania
 F-15,niesymetryczny podział jezdni dla przeciwnych kierunków ruchu
 F-16,koniec pasa ruchu na jezdni dwukierunkowej
 F-17,koniec pasa ruchu na jezdni jednokierunkowej

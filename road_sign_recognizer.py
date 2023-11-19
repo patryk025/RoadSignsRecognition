@@ -111,6 +111,9 @@ class RoadSignRecognizer:
 
         images_to_analyze = []
 
+        image_copy = image.copy()
+        image_copy = cv2.cvtColor(image_copy, cv2.COLOR_BGR2RGB)
+
         for _, row in detections.iterrows():
             xmin = int(row['xmin'])
             ymin = int(row['ymin'])
@@ -118,7 +121,7 @@ class RoadSignRecognizer:
             ymax = int(row['ymax'])
 
             if isinstance(image, np.ndarray):
-                cropped_img = Image.fromarray(image[ymin:ymax, xmin:xmax])
+                cropped_img = Image.fromarray(image_copy[ymin:ymax, xmin:xmax])
             else:
                 cropped_img = image.crop((xmin, ymin, xmax, ymax))
 
@@ -135,7 +138,7 @@ class RoadSignRecognizer:
 
         detections['class_label'] = class_label
         detections['class_confidence'] = probs
-        detections['image'] = images_to_analyze
+        detections.insert(0, 'image', images_to_analyze)
 
         detections = self.filter_classifications(detections)
 
