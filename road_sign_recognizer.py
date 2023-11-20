@@ -107,7 +107,7 @@ class RoadSignRecognizer:
         else:
             detections = self.detect_signs(model=self.yolo_model, frame=image)
 
-        detections = self.filter_detected_signs(detections)
+        #detections = self.filter_detected_signs(detections)
 
         images_to_analyze = []
 
@@ -140,13 +140,13 @@ class RoadSignRecognizer:
         detections['class_confidence'] = probs
         detections.insert(0, 'image', images_to_analyze)
 
-        detections = self.filter_classifications(detections)
+        #detections = self.filter_classifications(detections)
 
         # round probs to 2 decimals
-        detections['class_confidence'] = detections['class_confidence'].apply(lambda x: f"{round(x*100, 2)} %")
+        #detections['class_confidence'] = detections['class_confidence'].apply(lambda x: f"{round(x*100, 2)} %")
 
         # sort by class_label
-        detections = detections.sort_values(by='class_label')
+        #detections = detections.sort_values(by='class_label')
 
         if isinstance(image, np.ndarray):
             image_np = image.copy()
@@ -158,8 +158,8 @@ class RoadSignRecognizer:
 
         frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
-        detections.drop(['xmin', 'ymin', 'xmax', 'ymax', 'confidence', 'class', 'name'], axis=1, inplace=True)
+        #detections.drop(['xmin', 'ymin', 'xmax', 'ymax', 'confidence', 'class', 'name'], axis=1, inplace=True)
 
-        detections['image'] = detections['image'].apply(lambda img: f"<img style='width: 64px; height: auto;' src=\"data:image/jpeg;base64,{self.image_to_base64(img)}\" />")
+        detections['image'] = detections['image'].apply(lambda img: f"{self.image_to_base64(img)}")
 
         return detections, frame
