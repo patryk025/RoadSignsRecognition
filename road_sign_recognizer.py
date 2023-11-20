@@ -24,10 +24,11 @@ class RoadSignRecognizer:
 
         self.sign_translation = {}
 
-        with open(sign_translation_path, 'r', encoding='utf-8') as f:
-            for line in f:
-                code, sign = line.strip().split(',', 1)
-                self.sign_translation[code] = sign
+        if sign_translation_path is not None:
+            with open(sign_translation_path, 'r', encoding='utf-8') as f:
+                for line in f:
+                    code, sign = line.strip().split(',', 1)
+                    self.sign_translation[code] = sign
 
     def writeDebug(self, message):
         if self.debug_info_element is not None:
@@ -70,7 +71,7 @@ class RoadSignRecognizer:
         if signs is None:
             return None
         
-        signs = signs[signs.confidence > min_confidence] # filter by confidence
+        #signs = signs[signs.confidence > min_confidence] # filter by confidence
         signs = signs[(signs.xmax - signs.xmin) > size[0]] # filter by width
         signs = signs[(signs.ymax - signs.ymin) > size[1]] # filter by height
 
@@ -107,7 +108,7 @@ class RoadSignRecognizer:
         else:
             detections = self.detect_signs(model=self.yolo_model, frame=image)
 
-        #detections = self.filter_detected_signs(detections)
+        detections = self.filter_detected_signs(detections)
 
         images_to_analyze = []
 
@@ -133,14 +134,14 @@ class RoadSignRecognizer:
             try:
                 class_label[i] += " - " + self.sign_translation[class_label[i]]
             except:
-                print(f"Translation not found for {class_label[i]}")
+                #print(f"Translation not found for {class_label[i]}")
                 pass
 
         detections['class_label'] = class_label
         detections['class_confidence'] = probs
         detections.insert(0, 'image', images_to_analyze)
 
-        #detections = self.filter_classifications(detections)
+        detections = self.filter_classifications(detections)
 
         # round probs to 2 decimals
         #detections['class_confidence'] = detections['class_confidence'].apply(lambda x: f"{round(x*100, 2)} %")

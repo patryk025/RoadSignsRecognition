@@ -17,7 +17,6 @@ sign_detector = RoadSignRecognizer(
     yolo_model_path="yolov5/runs/train/yolo_road_det/weights/best.pt",
     classificator_model_path="saved_models/best_model.pt",
     class_bindings_path="labels.csv",
-    sign_translation_path="translator_znaki.csv",
     device="cuda"
 )
 
@@ -54,14 +53,14 @@ for file in tqdm(files, desc="Przetwarzanie plików"):
         if not ret:
             break
 
-        detections, _ = sign_detector.recognize(frame)
+        detections, _ = sign_detector.recognize(image=frame)
         frame_no += 1
 
         if len(detections) > 0:
             frame_filename = os.path.basename(file).replace(".mp4", f"_{frame_no}.jpg")
             cv2.imwrite(os.path.join(detection_directory, frame_filename), frame)
 
-            with open(os.path.join(classification_directory, frame_filename.replace(".jpg", ".txt")), "w") as f, open(os.path.join(classification_directory, frame_filename.replace(".jpg", "_confidence.txt")), "w") as f2:
+            with open(os.path.join(detection_directory, frame_filename.replace(".jpg", ".txt")), "w") as f, open(os.path.join(detection_directory, frame_filename.replace(".jpg", "_confidence.txt")), "w") as f2:
                 height, width, _ = frame.shape
                 for _, row in detections.iterrows():
                     xmin, ymin, xmax, ymax = row['xmin'], row['ymin'], row['xmax'], row['ymax']
