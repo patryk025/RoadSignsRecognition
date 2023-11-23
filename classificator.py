@@ -47,8 +47,8 @@ class Classificator:
             x = self.classifier(x)
             return x
         
-        def summary(self, image_size):
-            summary(self, (64, 3, image_size, image_size))
+        def summary(self, image_size, device):
+            summary(self, input_size=(64, 3, image_size, image_size), device=device)
 
     def __init__(self, num_classes=10, image_size=32, device=None):
         if device is not None:
@@ -109,13 +109,15 @@ class Classificator:
             if len(image.shape) == 3:
                 image = image.unsqueeze(0)
 
+        # do the inference
         if isinstance(self.model, onnxruntime.InferenceSession):
+            # ONNX Runtime
             image = image.numpy()
             inputs = {self.model.get_inputs()[0].name: image}
             outputs = self.model.run(None, inputs)
             probabilities = outputs[0]
         else:
-            # Inferencja dla modelu PyTorch
+            # PyTorch
             image = image.to(self.device)
             outputs = self.model(image)
             probabilities = torch.nn.functional.softmax(outputs, dim=1).detach().cpu().numpy()
@@ -255,7 +257,7 @@ class Classificator:
             
         self.save_models(custom_name="final_model", final=True)
 
-    def save_models(self, custom_name = None, final = False):
+    def save_models(self, custom_name = None, final = False, convert_to_onnx = False):
         metadata = {
             'n_classes': self.num_classes,
             'epochs': self.epoch,
@@ -267,7 +269,7 @@ class Classificator:
         else:
             name = f"model_epoch_{self.epoch}_iter_{self.total_iterations}"
 
-        if self.engine == "pytorch":
+        if not convert_to_onnx:
             if final:
                 torch.save({
                     'model_state_dict': self.model.state_dict(),
@@ -359,4 +361,4 @@ class Classificator:
                     label = re.sub(r'-C-', '/', label)
                     self.classifier_labels[int(idx)] = label
 
-        self.model.summary(self.image_size)
+        self.model.summary(self.image_size, self.device)
