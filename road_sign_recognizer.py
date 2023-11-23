@@ -9,17 +9,31 @@ import numpy as np
 import base64
 
 class RoadSignRecognizer:
-    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda'):
+    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None):
+        if runtime_engine is not None:
+            self.runtime_engine = runtime_engine
+        else:
+            if device == 'cuda':
+                self.runtime_engine = 'pytorch'
+            else:
+                self.runtime_engine = 'onnx'
+        
         self.debug_info_element = debug_info_element
 
         self.log_holder = LogHolder()
+
+        if self.runtime_engine == 'onnx' and yolo_model_path[:-3] == ".pt":
+            yolo_model_path = yolo_model_path[:-3] + ".onnx" # double check if correct model is loaded (torch.hub.load do the rest)
+        elif self.runtime_engine == 'pytorch' and yolo_model_path[-5:] == ".onnx":
+            yolo_model_path = yolo_model_path[:-5] + ".pt"
+            
         
         self.yolo_model = torch.hub.load('./yolov5', 'custom', path=yolo_model_path, source='local')
         self.redirectModel(self.yolo_model, device)
         self.writeDebug(f'YOLO model loaded from {yolo_model_path} to {device} device.\n')
 
-        self.classificator_model = Classificator(image_size=32)
-        self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path)
+        self.classificator_model = Classificator(image_size=32, device=device)
+        self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path, device=device, engine=self.runtime_engine)
         self.writeDebug(f'Classificator model loaded from {classificator_model_path}.\n')
 
         self.sign_translation = {}
