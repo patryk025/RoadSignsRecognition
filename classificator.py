@@ -301,6 +301,7 @@ class Classificator:
     def load_model(self, model_path, labels_path, engine):
         self.engine = engine
 
+        print(f'Loading model from {model_path} in {engine}...')
         if engine == 'pytorch':
             model = torch.load(model_path, map_location=self.device)
 
@@ -327,7 +328,7 @@ class Classificator:
                     if isinstance(v, torch.Tensor):
                         state[k] = v.to(self.device)
 
-        elif engine == '.onnx':
+        elif engine == 'onnx':
             self.model = onnxruntime.InferenceSession(model_path)
             
             # check if metadata file exists
@@ -361,4 +362,7 @@ class Classificator:
                     label = re.sub(r'-C-', '/', label)
                     self.classifier_labels[int(idx)] = label
 
-        self.model.summary(self.image_size, self.device)
+        if engine == 'pytorch':
+            self.model.summary(self.image_size, self.device)
+        else:
+            print("Summary is not supported for ONNX model yet")
