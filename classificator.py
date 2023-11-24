@@ -11,6 +11,7 @@ import re
 import torch.nn.functional as F
 import onnxruntime
 import json
+from scipy.special import softmax
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -115,7 +116,7 @@ class Classificator:
             image = image.numpy()
             inputs = {self.model.get_inputs()[0].name: image}
             outputs = self.model.run(None, inputs)
-            probabilities = outputs[0]
+            probabilities = softmax(outputs[0], axis=1)
         else:
             # PyTorch
             image = image.to(self.device)

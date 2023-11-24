@@ -142,7 +142,10 @@ class RoadSignRecognizer:
         images_to_analyze = []
 
         image_copy = image.copy()
-        image_copy = cv2.cvtColor(image_copy, cv2.COLOR_BGR2RGB)
+        if isinstance(image_copy, np.ndarray):
+            image_copy = cv2.cvtColor(image_copy, cv2.COLOR_RGB2BGR)
+        else:
+            image_copy = cv2.cvtColor(np.array(image_copy), cv2.COLOR_RGB2BGR)
 
         for _, row in detections.iterrows():
             xmin = int(row['xmin'])

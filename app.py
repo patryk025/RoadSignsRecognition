@@ -13,7 +13,7 @@ from collections import deque
 
 debug_log = st.markdown("")
 
-detection_model_path = 'yolov5/runs/train/yolo_road_det/weights/best.pt'
+detection_model_path = 'yolov5/runs/train/yolo_road_det_v2/weights/best.pt'
 classification_model_path = 'saved_models/best_model.pt'
 
 def print_video_statistics(
