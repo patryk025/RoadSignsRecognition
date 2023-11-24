@@ -12,16 +12,22 @@ class DatasetDataloader:
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
         ])
         self.root = root
-        # remove any empty subfolders in root
+        
         removed = 0
         for root, dirs, files in os.walk(root):
             for dir in dirs:
                 if len(os.listdir(os.path.join(root, dir))) == 0:
                     os.rmdir(os.path.join(root, dir))
                     removed += 1
+                elif len(os.listdir(os.path.join(root, dir))) < 10:
+                    for file in os.listdir(os.path.join(root, dir)):
+                        os.remove(os.path.join(root, dir, file))
+                    os.rmdir(os.path.join(root, dir))
+                    removed += 1
         if removed > 0:
-            print(f"Removed {removed} empty subfolders in root.")
+            print(f"Removed {removed} empty or almost empty (less than 10 files) subfolders in root.")
         self.dataset = datasets.ImageFolder(root=self.root, transform=transform)
+        self.no_of_classes = len(self.dataset.classes)
 
     def debug(self, subset):
         print(f"Dataset: {len(self.dataset)}")

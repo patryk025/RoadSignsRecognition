@@ -12,7 +12,7 @@ def main():
 
     trainloader, valloader, testloader = dataset.loader(batch_size=64, shuffle=True, num_workers=2)
 
-    num_of_classes = len(dataset.dataset.classes)
+    num_of_classes = dataset.no_of_classes
 
     print("Number of classes:", num_of_classes)
 
@@ -26,7 +26,7 @@ def main():
             
     classificator = Classificator(num_classes=num_of_classes, image_size=image_size)
 
-    classificator.train(epochs=100, dataloaders=(trainloader, valloader, testloader), early_stop=True)
+    #classificator.train(epochs=100, dataloaders=(trainloader, valloader, testloader), early_stop=True)
 
 if __name__ == '__main__':
     main()

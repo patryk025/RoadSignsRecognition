@@ -68,6 +68,7 @@ class Classificator:
         self.save_dir = "saved_models"
         self.epoch = 0
         self.total_iterations = 0
+        self.engine = "pytorch" # default engine
 
     def image_to_tensor(self, image):
         transform = transforms.Compose([
@@ -164,7 +165,7 @@ class Classificator:
             print("Engine is not PyTorch. Training is not supported yet.")
             return
         
-        self.model.summary(self.image_size)
+        self.model.summary(self.image_size, self.device)
 
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
