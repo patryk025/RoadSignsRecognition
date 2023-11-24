@@ -7,19 +7,43 @@ import cv2
 from log_holder import LogHolder
 import numpy as np
 import base64
+import os
 
 class RoadSignRecognizer:
-    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda'):
+    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None):
+        self.device = device
+        if runtime_engine is not None:
+            self.runtime_engine = runtime_engine
+            if self.runtime_engine == 'onnx':
+                self.device = 'cpu' # for now
+        else:
+            if device == 'cuda':
+                self.runtime_engine = 'pytorch'
+            else:
+                self.runtime_engine = 'onnx'
+        
         self.debug_info_element = debug_info_element
 
         self.log_holder = LogHolder()
+
+        # get yolo_model_path without extension
+        yolo_model_path, _ = os.path.splitext(yolo_model_path)
+        classificator_model_path, _ = os.path.splitext(classificator_model_path)
+
+        if self.runtime_engine == 'onnx':
+            yolo_model_path = yolo_model_path + ".onnx" # double check if correct model is loaded (torch.hub.load do the rest)
+            classificator_model_path = classificator_model_path + ".onnx"
+        elif self.runtime_engine == 'pytorch':
+            yolo_model_path = yolo_model_path + ".pt"
+            classificator_model_path = classificator_model_path + ".pt"
+            
         
         self.yolo_model = torch.hub.load('./yolov5', 'custom', path=yolo_model_path, source='local')
-        self.redirectModel(self.yolo_model, device)
+        self.redirectModel(self.yolo_model, self.device)
         self.writeDebug(f'YOLO model loaded from {yolo_model_path} to {device} device.\n')
 
-        self.classificator_model = Classificator(image_size=32)
-        self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path)
+        self.classificator_model = Classificator(image_size=32, device=self.device)
+        self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path, engine=self.runtime_engine)
         self.writeDebug(f'Classificator model loaded from {classificator_model_path}.\n')
 
         self.sign_translation = {}
@@ -41,19 +65,25 @@ class RoadSignRecognizer:
 
     def redirectModel(self, model, device):
         if torch.cuda.is_available():
-            if device != 'cuda':
-                model.cpu()
-                self.writeDebug(f'CUDA cores are available but CPU is selected. Performance will be degraded.\n')
+            if self.runtime_engine == 'pytorch':
+                if device != 'cuda':
+                    model.cpu()
+                    self.writeDebug(f'CUDA cores are available but CPU is selected. Performance will be degraded.\n')
+                else:
+                    model.cuda()
+                    self.writeDebug(f'Selected CUDA version and GPU calculations.\n')
             else:
-                model.cuda()
-                self.writeDebug(f'Selected CUDA version and GPU calculations.\n')
+                self.writeDebug(f'Selected ONNX Runtime and switched to CPU but PyTorch with CUDA is available.\n')
         else:
-            if device != 'cuda':
-                model.cpu()
-                self.writeDebug(f'CPU is selected and no CUDA cores available. Calculations will be slower.\n')
+            if self.runtime_engine == 'pytorch':
+                if device != 'cuda':
+                    model.cpu()
+                    self.writeDebug(f'CPU is selected and no CUDA cores available. Calculations will be slower.\n')
+                else:
+                    model.cpu()
+                    self.writeDebug(f'ERROR: CUDA is selected but no CUDA cores available. Switched do CPU.\n')
             else:
-                model.cpu()
-                self.writeDebug(f'ERROR: CUDA is selected but no CUDA cores available. Switched do CPU.\n')
+                self.writeDebug(f'Selected ONNX Runtime and selected CPU. Calculations should be faster than PyTorch.\n')
 
     def detect_signs(self, image_path=None, frame=None, model=None):
         if model is None:
@@ -112,7 +142,10 @@ class RoadSignRecognizer:
         images_to_analyze = []
 
         image_copy = image.copy()
-        image_copy = cv2.cvtColor(image_copy, cv2.COLOR_BGR2RGB)
+        if isinstance(image_copy, np.ndarray):
+            image_copy = cv2.cvtColor(image_copy, cv2.COLOR_RGB2BGR)
+        else:
+            image_copy = cv2.cvtColor(np.array(image_copy), cv2.COLOR_RGB2BGR)
 
         for _, row in detections.iterrows():
             xmin = int(row['xmin'])

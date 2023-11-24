@@ -43,6 +43,14 @@ class DatasetDataloader:
 
         print(f"Class counts: {class_counts}")
 
+        # filter classes with too few samples
+        min_samples = 10
+        class_counts = {label: count for label, count in class_counts.items() if count >= min_samples}
+        removed_classes = [label for label, count in class_counts.items() if count < min_samples]
+
+        if len(removed_classes) > 0:
+            print(f"Removed classes with too few samples: {removed_classes}")
+
         class_splits = {}
         for label, count in class_counts.items():
             class_splits[label] = int(count * train_split_rate), int(count * val_split_rate), int(count * test_split_rate)
