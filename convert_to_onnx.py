@@ -5,18 +5,50 @@ import cv2
 import os 
 import numpy as np
 from classificator import Classificator
+import torch
 
 print("Model converter")
 
 do_quantize = False
+do_prune = False
 
-yolo_model_path = 'yolov5/runs/train/yolo_road_det/weights/best.pt'
+yolo_model_path = 'yolov5/runs/train/yolo_road_det_v2/weights/best.pt'
 classification_model_path = 'saved_models/best_model.pt'
 
 print(f"YOLO model: {yolo_model_path}")
+
+"""
+# test yolo model
+
+test_image_dir = 'yolov5/data/images/test'
+test_annot_dir = 'yolov5/data/labels/test'
+
+if not os.path.exists(test_image_dir):
+    print("Test images not found. Skipping test...")
+else:
+    print("Testing YOLO model...")
+    
+    yolo_model = torch.hub.load('./yolov5', 'custom', path=yolo_model_path, source='local')
+
+    yolo_model.eval()
+
+    image_names = os.listdir(test_image_dir)
+
+    for image_name in image_names:
+        image_path = os.path.join(test_image_dir, image_name)
+        image = cv2.imread(image_path)
+        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
+        results = yolo_model(image)
+
+        # compare with annotations
+    
+"""
+
+
 print("Converting YOLO model...")
 
-yolo_convert_command = f'python yolov5/export.py --weights {yolo_model_path} --include onnx'
+yolo_convert_command = f'python yolov5/export.py --weights {yolo_model_path} --include onnx --dynamic'
 os.system(yolo_convert_command)
 
 calibration_dataset = 'dataset/detection/calibration'
