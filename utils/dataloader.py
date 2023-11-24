@@ -2,6 +2,7 @@ from torchvision import datasets, transforms
 from torch.utils.data import DataLoader, random_split, Subset
 from tqdm import tqdm
 import random
+import os
 
 class DatasetDataloader:
     def __init__(self, root, image_size):
@@ -10,7 +11,17 @@ class DatasetDataloader:
             transforms.ToTensor(),
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
         ])
-        self.dataset = datasets.ImageFolder(root=root, transform=transform)
+        self.root = root
+        # remove any empty subfolders in root
+        removed = 0
+        for root, dirs, files in os.walk(root):
+            for dir in dirs:
+                if len(os.listdir(os.path.join(root, dir))) == 0:
+                    os.rmdir(os.path.join(root, dir))
+                    removed += 1
+        if removed > 0:
+            print(f"Removed {removed} empty subfolders in root.")
+        self.dataset = datasets.ImageFolder(root=self.root, transform=transform)
 
     def debug(self, subset):
         print(f"Dataset: {len(self.dataset)}")
