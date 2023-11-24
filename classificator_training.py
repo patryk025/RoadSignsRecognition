@@ -26,7 +26,7 @@ def main():
             
     classificator = Classificator(num_classes=num_of_classes, image_size=image_size)
 
-    #classificator.train(epochs=100, dataloaders=(trainloader, valloader, testloader), early_stop=True)
+    classificator.train(epochs=100, dataloaders=(trainloader, valloader, testloader), early_stop=True)
 
 if __name__ == '__main__':
     main()
