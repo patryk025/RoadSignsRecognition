@@ -13,8 +13,9 @@ from collections import deque
 
 debug_log = st.markdown("")
 
-detection_model_path = 'yolov5/runs/train/yolo_road_det_v2/weights/best.pt'
-classification_model_path = 'saved_models/best_model.pt'
+detection_model_path = 'models/detection/{version}/best.pt'
+classification_model_path = 'models/classificator/{version}/best_model.pt'
+labels_path = 'models/classificator/{version}/labels.csv'
 
 def print_video_statistics(
     statistics, 
@@ -92,8 +93,8 @@ def calculate_stats(frame_time):
     return mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low
 
 
-def imageInput(device, src, engine):
-    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path, classificator_model_path=classification_model_path, class_bindings_path="labels.csv", sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+def imageInput(device, src, engine, model_version):
+    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
     
     road_sign_recognizer.log_holder.clear()
     road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -150,8 +151,8 @@ def imageInput(device, src, engine):
                 img_ = Image.open(outputpath)
                 st.image(img_, caption='Wynik z YOLO')
 
-def videoInput(device, src, engine):
-    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path, classificator_model_path=classification_model_path, class_bindings_path="labels.csv", sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+def videoInput(device, src, engine, model_version):
+    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
     
     road_sign_recognizer.log_holder.clear()
     road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -254,13 +255,14 @@ def main():
     else:
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=True, index=0)
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
+    modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
 
     st.header('Polish Signs Detection Model Demo')
     st.subheader('Testowe GUI dla modelu rozpoznawania znaków')
     if option == "Obraz":
-        imageInput(deviceoption, datasrc, engineoption)
+        imageInput(deviceoption, datasrc, engineoption, modelversion)
     elif option == "Film":
-        videoInput(deviceoption, datasrc, engineoption)
+        videoInput(deviceoption, datasrc, engineoption, modelversion)
 
 if __name__ == '__main__':
     main()

@@ -12,8 +12,8 @@ print("Model converter")
 do_quantize = False
 do_prune = False
 
-yolo_model_path = 'yolov5/runs/train/yolo_road_det_v2/weights/best.pt'
-classification_model_path = 'saved_models/best_model.pt'
+yolo_model_path = 'models/detection/v2/best.pt'
+classification_model_path = 'models/classificator/v2/best_model.pt'
 
 print(f"YOLO model: {yolo_model_path}")
 
