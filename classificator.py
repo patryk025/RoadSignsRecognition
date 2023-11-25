@@ -227,7 +227,6 @@ class Classificator:
 
                 if avg_val_loss < best_val_loss:
                     best_val_loss = avg_val_loss
-                    torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
                     self.save_models(custom_name="best_model", final=True)
                     epochs_no_improve = 0
                 elif early_stop:
