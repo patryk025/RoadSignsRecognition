@@ -20,24 +20,48 @@ class ClassificatorFilter:
 
     def filter(self, detections, frame_no):
         for detection in detections:
+            x_min, y_min, x_max, y_max = detection.xmin, detection.ymin, detection.xmax, detection.ymax
+
+            x_center = (x_min + x_max) / 2
+            y_center = (y_min + y_max) / 2
+
+            width = x_max - x_min
+            height = y_max - y_min
+            
+            position = (x_center, y_center)
+            size = (width, height)
+
             matched_detection = self._match_detection(detection)
             if matched_detection:
-                matched_detection.update(detection.position, detection.size, detection.class_name, frame_no)
+                matched_detection.update(position, size, detection.class_name, frame_no)
             else:
                 new_detection = self.Detection()
-                new_detection.update(detection.position, detection.size, detection.class_name, frame_no)
+                new_detection.update(position, size, detection.class_name, frame_no)
                 self.unconfirmed_detections.append(new_detection)
 
-        self._confirm_detections(frame_no)
-        self._discard_detections(frame_no)
+        self._update_detections(frame_no)
 
         return [det for det in self.confirmed_detections if det.last_frame_no >= frame_no - self.frames_to_discard]
 
+    def _update_detections(self, frame_no):
+        self._confirm_detections(frame_no)
+        self._discard_detections(frame_no)
+
     def _confirm_detections(self, frame_no):
-        pass
+        confirmed_this_round = []
+
+        for detection in self.unconfirmed_detections:
+            if len(detection.position_history) >= self.frames_to_confirm and \
+            detection.last_frame_no == frame_no:
+                self.confirmed_detections.append(detection)
+                confirmed_this_round.append(detection)
+
+        for detection in confirmed_this_round:
+            self.unconfirmed_detections.remove(detection)
 
     def _discard_detections(self, frame_no):
-        pass
+        self.confirmed_detections = [detection for detection in self.confirmed_detections if \
+                                    frame_no - detection.last_frame_no < self.frames_to_discard]
 
     def _match_detection(self, detection):
         x_min, y_min, x_max, y_max = detection.xmin, detection.ymin, detection.xmax, detection.ymax
