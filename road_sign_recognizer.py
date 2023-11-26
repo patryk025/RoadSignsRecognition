@@ -8,6 +8,8 @@ from log_holder import LogHolder
 import numpy as np
 import base64
 import os
+import markdown
+import re
 
 class RoadSignRecognizer:
     def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None):
@@ -63,7 +65,23 @@ class RoadSignRecognizer:
             self.debug_info_element.write(str(self.log_holder), unsafe_allow_html=True)
 
     def dataframeToMarkdown(self, df):
-        return df.to_markdown()
+        markdown_table = df.to_markdown(index=False)
+        table_html = markdown.markdown(markdown_table, extensions=['tables'])
+        table_html = table_html.replace('<table>', '<table style="width: 100%;">')
+        table_html = table_html.replace('<tr>', '<tr style="height: 110px;">')
+
+        if "<th>" not in table_html:
+            table_html = re.sub(r'(<th style="text-align: left;">)', r'<th style="text-align: left; width: 15%;">', table_html, 1)
+            table_html = re.sub(r'(<th style="text-align: left;">)', r'<th style="text-align: left; width: 80%;">', table_html, 1)
+            table_html = re.sub(r'(<th style="text-align: left;">)', r'<th style="text-align: left; width: 5%;">', table_html, 1)
+        else:
+            table_html = re.sub(r'(<th>)', r'<th style="width: 15%;">', table_html, 1)
+            table_html = re.sub(r'(<th>)', r'<th style="width: 80%;">', table_html, 1)
+            table_html = re.sub(r'(<th>)', r'<th style="width: 5%;">', table_html, 1)
+
+        #print(table_html)
+
+        return table_html
 
     def redirectModel(self, model, device):
         if torch.cuda.is_available():
