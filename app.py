@@ -94,15 +94,15 @@ def calculate_stats(frame_time):
 
 
 def imageInput(device, src, engine, model_version):
-    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
-    
-    road_sign_recognizer.log_holder.clear()
-    road_sign_recognizer.writeDebug('------Debug log------\n')
-
     if src == 'Wrzuć swoje dane':
         image_file = st.file_uploader("Wrzuć obraz", type=['png', 'jpeg', 'jpg'])
         col1, col2 = st.columns(2)
         if image_file is not None:
+            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+            
+            road_sign_recognizer.log_holder.clear()
+            road_sign_recognizer.writeDebug('------Debug log------\n')
+
             road_sign_recognizer.writeDebug(f'Image file loaded: {image_file.name}\n')
             img = Image.open(image_file)
             with col1:
@@ -142,6 +142,11 @@ def imageInput(device, src, engine, model_version):
                 st.image(img, caption='Wybrany obraz', use_column_width='always')
             with col2:
                 if image_file is not None and submit:
+                    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+                    
+                    road_sign_recognizer.log_holder.clear()
+                    road_sign_recognizer.writeDebug('------Debug log------\n')
+
                     detections, frame = road_sign_recognizer.recognize(image_path=image_file)
 
                     outputpath = os.path.join('data/outputs', os.path.basename(image_file))
@@ -155,15 +160,15 @@ def imageInput(device, src, engine, model_version):
                     st.image(img_, caption='Wynik z YOLO')
 
 def videoInput(device, src, engine, model_version):
-    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
-    
-    road_sign_recognizer.log_holder.clear()
-    road_sign_recognizer.writeDebug('------Debug log------\n')
-
     if src == 'Wrzuć swoje dane':
         video_file = st.file_uploader("Wrzuć film", type=['mp4', 'avi', 'mov', 'mpeg'])
         col1 = st.columns(1)
         if video_file is not None:
+            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+    
+            road_sign_recognizer.log_holder.clear()
+            road_sign_recognizer.writeDebug('------Debug log------\n')
+        
             road_sign_recognizer.writeDebug(f'Video file loaded: {video_file.name}\n')
             
             ts = datetime.timestamp(datetime.now())
@@ -259,6 +264,7 @@ def main():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=True, index=0)
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
+    frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=5, value=0)
 
     st.header('Polish Signs Detection Model Demo')
     st.subheader('Testowe GUI dla modelu rozpoznawania znaków')
