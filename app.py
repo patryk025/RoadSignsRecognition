@@ -137,7 +137,6 @@ def imageInput(device, src, engine, model_version):
             submit = st.button("Przelicz!")
             col1, col2 = st.columns(2)
             with col1:
-                road_sign_recognizer.writeDebug(f'Selected image file: {image_file}\n')
                 img = Image.open(image_file)
                 st.image(img, caption='Wybrany obraz', use_column_width='always')
             with col2:
@@ -146,6 +145,8 @@ def imageInput(device, src, engine, model_version):
                     
                     road_sign_recognizer.log_holder.clear()
                     road_sign_recognizer.writeDebug('------Debug log------\n')
+
+                    road_sign_recognizer.writeDebug(f'Selected image file: {image_file}\n')
 
                     detections, frame = road_sign_recognizer.recognize(image_path=image_file)
 
@@ -187,7 +188,7 @@ def videoInput(device, src, engine, model_version):
             fps = video_stream.get(cv2.CAP_PROP_FPS)
             frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
 
-            frame_skip_rate = 0
+            frame_skip_rate = 1
             skipped_frames = 0
 
             frame_no = 0
@@ -201,7 +202,7 @@ def videoInput(device, src, engine, model_version):
                 ret, frame = video_stream.read()
                 if ret:
                     try:
-                        if frame_no % frame_skip_rate != 0:
+                        if frame_no % frame_skip_rate == 0:
                             frame_no += 1
                             skipped_frames += 1
                             stop_frame_processing_time = time.time()
@@ -215,7 +216,7 @@ def videoInput(device, src, engine, model_version):
                             elif avg_processing_time < frame_time_limit / 2 and frame_skip_rate > 0:
                                 frame_skip_rate = max(frame_skip_rate - 1, 0)
 
-                            time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
+                            # time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
                             continue
                     except Exception as e:
                         pass # ignore it because frame_skip_rate is 0
