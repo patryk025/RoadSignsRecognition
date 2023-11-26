@@ -149,13 +149,27 @@ class RoadSignRecognizer:
         if classifications is None:
             return None
         return classifications[classifications.class_confidence > 0.5]
+    
+    def recalculate_detections(self, detections, original_height, original_width):
+        if detections is None:
+            return None
+        detections['xmin'] = detections['xmin'] * original_width / 640
+        detections['ymin'] = detections['ymin'] * original_height / 640
+        detections['xmax'] = detections['xmax'] * original_width / 640
+        detections['ymax'] = detections['ymax'] * original_height / 640
+        return detections
 
     def recognize(self, image_path=None, image=None):
         if image_path is not None:
             image = Image.open(image_path)
             detections = self.detect_signs(model=self.yolo_model, image_path=image_path)
         else:
-            detections = self.detect_signs(model=self.yolo_model, frame=image)
+            resized_image = cv2.resize(image, (640, 640))
+            detections = self.detect_signs(model=self.yolo_model, frame=resized_image)
+
+        original_height, original_width = image.shape[:2]
+
+        detections = self.recalculate_detections(detections, original_height, original_width)
 
         detections = self.filter_detected_signs(detections)
 
