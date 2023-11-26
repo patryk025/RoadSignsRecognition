@@ -37,7 +37,9 @@ class RoadSignRecognizer:
             yolo_model_path = yolo_model_path + ".pt"
             classificator_model_path = classificator_model_path + ".pt"
             
-        
+        if not os.path.exists('./yolov5'):
+            os.system('git clone https://github.com/ultralytics/yolov5')
+        	
         self.yolo_model = torch.hub.load('./yolov5', 'custom', path=yolo_model_path, source='local')
         self.redirectModel(self.yolo_model, self.device)
         self.writeDebug(f'YOLO model loaded from {yolo_model_path} to {device} device.\n')

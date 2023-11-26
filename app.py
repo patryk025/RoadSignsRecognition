@@ -129,27 +129,30 @@ def imageInput(device, src, engine, model_version):
     elif src == 'Dane testowe':
         # Image selector slider
         imgpath = glob.glob('images/test/*')
-        imgsel = st.slider('Wybierz obraz z danych testowych', min_value=1, max_value=len(imgpath), step=1)
-        image_file = imgpath[imgsel - 1]
-        submit = st.button("Przelicz!")
-        col1, col2 = st.columns(2)
-        with col1:
-            road_sign_recognizer.writeDebug(f'Selected image file: {image_file}\n')
-            img = Image.open(image_file)
-            st.image(img, caption='Wybrany obraz', use_column_width='always')
-        with col2:
-            if image_file is not None and submit:
-                detections, frame = road_sign_recognizer.recognize(image_path=image_file)
+        if len(imgpath) == 0:
+            st.write("Test folder is empty or doesn't exists")
+        else:
+            imgsel = st.slider('Wybierz obraz z danych testowych', min_value=1, max_value=len(imgpath), step=1)
+            image_file = imgpath[imgsel - 1]
+            submit = st.button("Przelicz!")
+            col1, col2 = st.columns(2)
+            with col1:
+                road_sign_recognizer.writeDebug(f'Selected image file: {image_file}\n')
+                img = Image.open(image_file)
+                st.image(img, caption='Wybrany obraz', use_column_width='always')
+            with col2:
+                if image_file is not None and submit:
+                    detections, frame = road_sign_recognizer.recognize(image_path=image_file)
 
-                outputpath = os.path.join('data/outputs', os.path.basename(image_file))
+                    outputpath = os.path.join('data/outputs', os.path.basename(image_file))
 
-                road_sign_recognizer.writeDebug(f'Model prediction:\n')
-                road_sign_recognizer.writeDebug(detections)
-                frame.save(outputpath)
-                road_sign_recognizer.writeDebug(f'Image with prediction saved at: {outputpath}\n')
+                    road_sign_recognizer.writeDebug(f'Model prediction:\n')
+                    road_sign_recognizer.writeDebug(detections)
+                    frame.save(outputpath)
+                    road_sign_recognizer.writeDebug(f'Image with prediction saved at: {outputpath}\n')
 
-                img_ = Image.open(outputpath)
-                st.image(img_, caption='Wynik z YOLO')
+                    img_ = Image.open(outputpath)
+                    st.image(img_, caption='Wynik z YOLO')
 
 def videoInput(device, src, engine, model_version):
     road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
