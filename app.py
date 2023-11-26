@@ -53,8 +53,12 @@ Average FPS: {round(average_fps,2)}
 
 frame_times = []
 
-def calculate_stats(frame_time):
+def calculate_stats(frame_time, video_fps):
     global frame_times
+
+    if frame_time > 1/video_fps: # cap frame time
+        frame_time = 1/video_fps
+
     frame_times.append(frame_time)
     
     max_frames = 5000
@@ -234,7 +238,7 @@ def videoInput(device, src, engine, model_version):
                     frame_holder.image(frame)
                     frame_no += 1
 
-                    mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time)
+                    mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time, fps)
                     print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low, capped_fps, frame_skip_rate)
                 else:
                     break
