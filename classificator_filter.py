@@ -56,7 +56,7 @@ class ClassificatorFilter:
     def filter(self, detections, frame_no):
         temp_confirmed_detections = []
 
-        for detection in detections:
+        for detection in detections.itertuples():
             matched_detection, is_confirmed = self._match_detection(detection)
             if is_confirmed:
                 matched_detection.last_frame_no = frame_no
@@ -65,7 +65,7 @@ class ClassificatorFilter:
             else:
                 if matched_detection is None:
                     new_detection = self.Detection()
-                    new_detection.update(detection.position, detection.class_name, frame_no)
+                    new_detection.update(self.yolo_position_pack(detection.xmin, detection.ymin, detection.xmax, detection.ymax), detection.class_label, frame_no)
                     self.unconfirmed_detections.append(new_detection)
                 else:
                     if matched_detection.last_frame_no - frame_no == 1: # is continuous
@@ -86,7 +86,11 @@ class ClassificatorFilter:
 
         return [det for det in self.confirmed_detections if det.last_frame_no >= frame_no - self.frames_to_discard]
 
+    def get_detections(self):
+        return self.confirmed_detections
+
     def _find_in_detections(self, detection, detections):
+        print(detection)
         x_min, y_min, x_max, y_max = detection.xmin, detection.ymin, detection.xmax, detection.ymax
 
         x_center = (x_min + x_max) / 2

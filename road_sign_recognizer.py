@@ -1,5 +1,7 @@
 import torch
 from classificator import Classificator
+#from classificator_filter import ClassificatorFilter
+from sinking_stack import SinkingStack
 import pandas as pd
 from PIL import Image
 from io import BytesIO
@@ -50,7 +52,14 @@ class RoadSignRecognizer:
         self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path, engine=self.runtime_engine)
         self.writeDebug(f'Classificator model loaded from {classificator_model_path}.\n')
 
+        #self.classificator_filter = ClassificatorFilter()
+        self.stack = SinkingStack(capacity=10)
+
+        self.previous_detections = None
+
         self.sign_translation = {}
+
+        self.frame_count = 0
 
         with open(sign_translation_path, 'r', encoding='utf-8') as f:
             for line in f:
@@ -82,6 +91,29 @@ class RoadSignRecognizer:
         #print(table_html)
 
         return table_html
+    
+    def add_to_stack(self, detections):
+        detections = detections.sort_values(by=['xmin', 'ymin'])
+        
+        if self.previous_detections is not None:
+            self.previous_detections = self.previous_detections.sort_values(by=['xmin', 'ymin'])
+
+            def calculate_distance(detection1, detection2):
+                return ((detection1.xmin - detection2.xmin)**2 + (detection1.ymin - detection2.ymin)**2)**0.5
+
+            threshold = 10 
+
+            #print (f'Previous detections: {self.previous_detections}')
+            #print (f'Current detections: {detections}')
+
+            for current_det in detections.itertuples():
+                for prev_det in self.previous_detections.itertuples():
+                    #print (f'{current_det} - {prev_det} = {calculate_distance(current_det, prev_det)}')
+                    if calculate_distance(current_det, prev_det) < threshold:
+                        #print(f'Pushed {current_det}')
+                        self.stack.push(current_det)
+                        #self.writeDebug(self.stack.print())
+                        break
 
     def redirectModel(self, model, device):
         if torch.cuda.is_available():
@@ -150,28 +182,30 @@ class RoadSignRecognizer:
             return None
         return classifications[classifications.class_confidence > 0.5]
     
-    def recalculate_detections(self, detections, original_height, original_width):
+    def recalculate_detections(self, detections, original_height, original_width, detector_image_size):
         if detections is None:
             return None
-        detections['xmin'] = detections['xmin'] * original_width / 640
-        detections['ymin'] = detections['ymin'] * original_height / 640
-        detections['xmax'] = detections['xmax'] * original_width / 640
-        detections['ymax'] = detections['ymax'] * original_height / 640
+        detections['xmin'] = detections['xmin'] * original_width / detector_image_size[0]
+        detections['ymin'] = detections['ymin'] * original_height / detector_image_size[1]
+        detections['xmax'] = detections['xmax'] * original_width / detector_image_size[0]
+        detections['ymax'] = detections['ymax'] * original_height / detector_image_size[1]
         return detections
 
-    def recognize(self, image_path=None, image=None):
+    def recognize(self, image_path=None, image=None, detector_image_size=(640, 640)):
         if image_path is not None:
             image = Image.open(image_path)
             detections = self.detect_signs(model=self.yolo_model, image_path=image_path)
         else:
-            resized_image = cv2.resize(image, (640, 640))
+            resized_image = cv2.resize(image, detector_image_size)
             detections = self.detect_signs(model=self.yolo_model, frame=resized_image)
 
         original_height, original_width = image.shape[:2]
 
-        detections = self.recalculate_detections(detections, original_height, original_width)
+        detections = self.recalculate_detections(detections, original_height, original_width, detector_image_size)
 
         detections = self.filter_detected_signs(detections)
+
+        #self.frame_count += 1
 
         images_to_analyze = []
 
@@ -215,6 +249,10 @@ class RoadSignRecognizer:
         # sort by class_label
         detections = detections.sort_values(by='class_label')
 
+        #self.classificator_filter.filter(detections, self.frame_count)
+
+        #print(self.classificator_filter.get_detections())
+
         if isinstance(image, np.ndarray):
             image_np = image.copy()
         else:
@@ -225,8 +263,11 @@ class RoadSignRecognizer:
 
         frame = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
-        detections.drop(['xmin', 'ymin', 'xmax', 'ymax', 'confidence', 'class', 'name'], axis=1, inplace=True)
-
         detections['image'] = detections['image'].apply(lambda img: f"<img style='width: 64px; height: auto;' src=\"data:image/jpeg;base64,{self.image_to_base64(img)}\" />")
+
+        self.add_to_stack(detections)
+        self.previous_detections = detections.copy()
+
+        detections.drop(['xmin', 'ymin', 'xmax', 'ymax', 'confidence', 'class', 'name'], axis=1, inplace=True)
 
         return detections, frame

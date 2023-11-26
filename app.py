@@ -10,6 +10,7 @@ import cv2
 import time
 from road_sign_recognizer import RoadSignRecognizer
 from collections import deque
+import threading
 
 debug_log = st.markdown("")
 
@@ -164,7 +165,9 @@ def imageInput(device, src, engine, model_version):
                     img_ = Image.open(outputpath)
                     st.image(img_, caption='Wynik z YOLO')
 
-def videoInput(device, src, engine, model_version):
+def videoInput(device, src, engine, model_version, frameskip):
+    global stop_observer
+    stop_observer = False
     if src == 'Wrzuć swoje dane':
         video_file = st.file_uploader("Wrzuć film", type=['mp4', 'avi', 'mov', 'mpeg'])
         col1 = st.columns(1)
@@ -192,7 +195,10 @@ def videoInput(device, src, engine, model_version):
             fps = video_stream.get(cv2.CAP_PROP_FPS)
             frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
 
-            frame_skip_rate = 1
+            if frameskip > 0:
+                frame_skip_rate = frameskip
+            else:
+                frame_skip_rate = 1
             skipped_frames = 0
 
             frame_no = 0
@@ -205,8 +211,14 @@ def videoInput(device, src, engine, model_version):
                 start_frame_processing_time = time.time()
                 ret, frame = video_stream.read()
                 if ret:
+                    if frame_skip_rate != 0:
+                        if frame_no % frame_skip_rate != 0:
+                            frame_no += 1
+                            skipped_frames += 1
+                            continue
+
                     try:
-                        if frame_no % frame_skip_rate == 0:
+                        if frame_no % frame_skip_rate == 0 and frameskip == 0:
                             frame_no += 1
                             skipped_frames += 1
                             stop_frame_processing_time = time.time()
@@ -226,17 +238,22 @@ def videoInput(device, src, engine, model_version):
                         pass # ignore it because frame_skip_rate is 0
                     start_time = time.time()
                     
+                    old_first_element = road_sign_recognizer.stack.peek()
+
                     detections, frame = road_sign_recognizer.recognize(image=frame)
 
                     stop_time = time.time()
 
                     road_sign_recognizer.log_holder.remove_n_last_lines(2)
 
-                    road_sign_recognizer.writeDebug(f'Model prediction:\n')
-                    road_sign_recognizer.writeDebug(detections)
-
                     frame_holder.image(frame)
                     frame_no += 1
+
+                    first_element = road_sign_recognizer.stack.peek()
+
+                    if first_element != old_first_element:
+                        road_sign_recognizer.writeDebug(f'Model prediction:\n')
+                        road_sign_recognizer.writeDebug(road_sign_recognizer.stack.print())
 
                     mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time, fps)
                     print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low, capped_fps, frame_skip_rate)
@@ -251,8 +268,8 @@ def videoInput(device, src, engine, model_version):
                     capped_fps = True
                 else:
                     capped_fps = False
-                
-                
+            
+            video_stream.release()               
 
 
     elif src == 'Dane testowe':
@@ -269,14 +286,14 @@ def main():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=True, index=0)
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
-    frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=5, value=0)
+    frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=30, value=0)
 
     st.header('Polish Signs Detection Model Demo')
     st.subheader('Testowe GUI dla modelu rozpoznawania znaków')
     if option == "Obraz":
         imageInput(deviceoption, datasrc, engineoption, modelversion)
     elif option == "Film":
-        videoInput(deviceoption, datasrc, engineoption, modelversion)
+        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip)
 
 if __name__ == '__main__':
     main()
