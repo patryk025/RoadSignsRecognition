@@ -95,6 +95,11 @@ class Classificator:
             image = torch.tensor(image, dtype=torch.float32)
 
         return image
+    
+    def redirect_model(self, device):
+        self.model = self.model.to(device)
+        self.device = device
+
 
     def classify(self, image):
         if isinstance(image, list):
