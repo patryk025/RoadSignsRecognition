@@ -13,7 +13,17 @@ import os
 import markdown
 import re
 
-class RoadSignRecognizer:
+class RoadSignRecognizerSingletonMeta(type):
+    _instances = {}
+
+    def __call__(cls, *args, **kwargs):
+        if cls not in cls._instances:
+            instance = super().__call__(*args, **kwargs)
+            cls._instances[cls] = instance
+        return cls._instances[cls]
+
+class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
+    # TODO big as hell: reload models only if needed
     def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None):
         self.device = device
         if runtime_engine is not None:
