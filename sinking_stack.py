@@ -2,11 +2,13 @@ class SinkingStack:
     def __init__(self, capacity):
         self.stack = []
         self.capacity = capacity
+        self._observers = []
 
     def push(self, item):
         if len(self.stack) >= self.capacity:
             self.stack.pop(0)
         self.stack.append(item)
+        self.notify()
 
     def pop(self):
         if self.stack:
@@ -18,6 +20,16 @@ class SinkingStack:
         
     def clear(self):
         self.stack = []
+
+    def subscribe(self, observer):
+        self._observers.append(observer)
+
+    def unsubscribe(self, observer):
+        self._observers.remove(observer)
+
+    def notify(self):
+        for observer in self._observers:
+            observer.update(self)
 
     def __repr__(self):
         return repr(self.stack)

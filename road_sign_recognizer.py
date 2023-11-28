@@ -12,6 +12,7 @@ import base64
 import os
 import markdown
 import re
+from stack_observer import StackObserver
 
 class RoadSignRecognizerSingletonMeta(type):
     _instances = {}
@@ -52,6 +53,10 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
         if not hasattr(self, 'stack'):     
             self.stack = SinkingStack(capacity=10)
+
+        if not hasattr(self, 'stack_observer'):
+            self.stack_observer = StackObserver(self.writeDebug)
+            self.stack.subscribe(self.stack_observer)
 
         if not hasattr(self, 'yolo_model'): # no YOLO, no other model loaded
             self.load_models(yolo_model_path, classificator_model_path, class_bindings_path, sign_translation_path, device, runtime_engine)

@@ -238,8 +238,6 @@ def videoInput(device, src, engine, model_version, frameskip):
                         pass # ignore it because frame_skip_rate is 0
                     start_time = time.time()
                     
-                    old_first_element = road_sign_recognizer.stack.peek()
-
                     detections, frame = road_sign_recognizer.recognize(image=frame)
 
                     stop_time = time.time()
@@ -248,12 +246,6 @@ def videoInput(device, src, engine, model_version, frameskip):
 
                     frame_holder.image(frame)
                     frame_no += 1
-
-                    first_element = road_sign_recognizer.stack.peek()
-
-                    if first_element != old_first_element:
-                        road_sign_recognizer.writeDebug(f'Model prediction:\n')
-                        road_sign_recognizer.writeDebug(road_sign_recognizer.stack.print())
 
                     mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time, fps)
                     print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low, capped_fps, frame_skip_rate)
