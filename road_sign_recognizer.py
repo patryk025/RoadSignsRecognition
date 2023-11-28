@@ -1,6 +1,5 @@
 import torch
 from classificator import Classificator
-#from classificator_filter import ClassificatorFilter
 from sinking_stack import SinkingStack
 import pandas as pd
 from PIL import Image
@@ -13,6 +12,7 @@ import os
 import markdown
 import re
 from stack_observer import StackObserver
+from video_engine import VideoEngine
 
 class RoadSignRecognizerSingletonMeta(type):
     _instances = {}
@@ -61,6 +61,8 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         if not hasattr(self, 'yolo_model'): # no YOLO, no other model loaded
             self.load_models(yolo_model_path, classificator_model_path, class_bindings_path, sign_translation_path, device, runtime_engine)
 
+        if not hasattr(self, 'video_engine'):
+            self.video_engine = VideoEngine(self)
 
     def load_models(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, device='cuda', runtime_engine=None):
         if runtime_engine is not None:
@@ -117,6 +119,9 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
             self.log_holder.add_log(message)
             self.debug_info_element.write(str(self.log_holder), unsafe_allow_html=True)
 
+    def show_video_frame(self, frame):
+        self.frame_holder.image(frame)
+
     def dataframeToMarkdown(self, df):
         markdown_table = df.to_markdown(index=False)
         table_html = markdown.markdown(markdown_table, extensions=['tables'])
@@ -145,7 +150,7 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
             def calculate_distance(detection1, detection2):
                 return ((detection1.xmin - detection2.xmin)**2 + (detection1.ymin - detection2.ymin)**2)**0.5
 
-            threshold = 10 
+            threshold = 250 # a litle problem here when frame_skip is not 0
 
             #print (f'Previous detections: {self.previous_detections}')
             #print (f'Current detections: {detections}')
@@ -156,6 +161,7 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
                     if calculate_distance(current_det, prev_det) < threshold:
                         #print(f'Pushed {current_det}')
                         self.stack.push(current_det)
+                        self.log_holder.clear()
                         #self.writeDebug(self.stack.print())
                         break
 
@@ -234,6 +240,10 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         detections['xmax'] = detections['xmax'] * original_width / detector_image_size[0]
         detections['ymax'] = detections['ymax'] * original_height / detector_image_size[1]
         return detections
+    
+    def recognize_video(self, video_path, manual_frame_skip = 0):
+        self.log_holder.clear()
+        self.video_engine.process(video_path, manual_frame_skip)
 
     def recognize(self, image_path=None, image=None, detector_image_size=(640, 640)):
         if image_path is not None:

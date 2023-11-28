@@ -190,78 +190,10 @@ def videoInput(device, src, engine, model_version, frameskip):
             debug_datatable = st.markdown("")
 
             road_sign_recognizer.debug_info_element = debug_datatable
-            
-            video_stream = cv2.VideoCapture(videopath)
-            fps = video_stream.get(cv2.CAP_PROP_FPS)
-            frame_count = int(video_stream.get(cv2.CAP_PROP_FRAME_COUNT))
+            road_sign_recognizer.frame_holder = frame_holder
+            road_sign_recognizer.statistics = statistics
 
-            if frameskip > 0:
-                frame_skip_rate = frameskip
-            else:
-                frame_skip_rate = 1
-            skipped_frames = 0
-
-            frame_no = 0
-            frame_time_limit = 1 / fps
-
-            frame_processing_times = deque(maxlen=30)
-            capped_fps = False
-
-            while video_stream.isOpened():
-                start_frame_processing_time = time.time()
-                ret, frame = video_stream.read()
-                if ret:
-                    if frame_skip_rate != 0:
-                        if frame_no % frame_skip_rate != 0:
-                            frame_no += 1
-                            skipped_frames += 1
-                            continue
-
-                    try:
-                        if frame_no % frame_skip_rate == 0 and frameskip == 0:
-                            frame_no += 1
-                            skipped_frames += 1
-                            stop_frame_processing_time = time.time()
-
-                            frame_processing_times.append(stop_frame_processing_time - start_frame_processing_time)
-
-                            avg_processing_time = sum(frame_processing_times) / len(frame_processing_times)
-
-                            if avg_processing_time > frame_time_limit:
-                                frame_skip_rate = min(frame_skip_rate + 1, 0.75 * fps)
-                            elif avg_processing_time < frame_time_limit / 2 and frame_skip_rate > 0:
-                                frame_skip_rate = max(frame_skip_rate - 1, 0)
-
-                            # time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
-                            continue
-                    except Exception as e:
-                        pass # ignore it because frame_skip_rate is 0
-                    start_time = time.time()
-                    
-                    detections, frame = road_sign_recognizer.recognize(image=frame)
-
-                    stop_time = time.time()
-
-                    road_sign_recognizer.log_holder.remove_n_last_lines(2)
-
-                    frame_holder.image(frame)
-                    frame_no += 1
-
-                    mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low = calculate_stats(stop_time - start_time, fps)
-                    print_video_statistics(statistics, fps, frame_no, frame_count, skipped_frames, mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low, capped_fps, frame_skip_rate)
-                else:
-                    break
-
-                stop_frame_processing_time = time.time()
-
-                # if processing is faster than real video frame time wait for a while
-                if stop_frame_processing_time - start_frame_processing_time < frame_time_limit:
-                    time.sleep(frame_time_limit - (stop_frame_processing_time - start_frame_processing_time))
-                    capped_fps = True
-                else:
-                    capped_fps = False
-            
-            video_stream.release()               
+            road_sign_recognizer.recognize_video(videopath, frameskip)
 
 
     elif src == 'Dane testowe':
