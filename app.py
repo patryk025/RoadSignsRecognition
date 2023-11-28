@@ -186,12 +186,14 @@ def videoInput(device, src, engine, model_version, frameskip):
             road_sign_recognizer.writeDebug(f'Video saved at: {videopath}\n')
 
             statistics = st.empty()
+            audio_component = st.markdown("")
             frame_holder = st.empty()
             debug_datatable = st.markdown("")
 
             road_sign_recognizer.debug_info_element = debug_datatable
             road_sign_recognizer.frame_holder = frame_holder
             road_sign_recognizer.statistics = statistics
+            road_sign_recognizer.audio_component = audio_component
 
             road_sign_recognizer.recognize_video(videopath, frameskip)
 

@@ -141,6 +141,18 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
         return table_html
     
+    # adapted from https://discuss.streamlit.io/t/how-to-play-an-audio-file-automatically-generated-using-text-to-speech-in-streamlit/33201/2
+    def audio_play(self, audio_base64):
+        md = f"""
+            <audio controls autoplay="true" style="visibility: hidden;">
+            <source src="data:audio/mp3;base64,{audio_base64}" type="audio/mp3">
+            </audio>
+            """
+        self.audio_component.write(
+            md,
+            unsafe_allow_html=True,
+        )
+    
     def add_to_stack(self, detections):
         detections = detections.sort_values(by=['xmin', 'ymin'])
         
