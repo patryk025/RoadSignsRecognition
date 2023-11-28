@@ -18,14 +18,46 @@ class RoadSignRecognizerSingletonMeta(type):
 
     def __call__(cls, *args, **kwargs):
         if cls not in cls._instances:
+            print("Creating new instance...")
             instance = super().__call__(*args, **kwargs)
             cls._instances[cls] = instance
+        else:
+            instance = cls._instances[cls]
+
+            yolo_model_path = kwargs.get('yolo_model_path')
+            classificator = kwargs.get('classificator_model_path')
+            class_bindings_path = kwargs.get('class_bindings_path')
+            sign_translation_path = kwargs.get('sign_translation_path')
+            device = kwargs.get('device')
+            runtime_engine = kwargs.get('runtime_engine') 
+
+            if yolo_model_path != cls._instances[cls].yolo_model_path or device != cls._instances[cls].device or runtime_engine != cls._instances[cls].runtime_engine:
+                print("Reloading model...")
+                instance.load_models(yolo_model_path, classificator, class_bindings_path, sign_translation_path, device, runtime_engine)
+            
         return cls._instances[cls]
 
 class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
-    # TODO big as hell: reload models only if needed
     def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None):
-        #self.device = device
+        self.debug_info_element = debug_info_element
+
+        if not hasattr(self, 'log_holder'):
+            self.log_holder = LogHolder()        
+            
+        if not os.path.exists('./yolov5'):
+            os.system('git clone https://github.com/ultralytics/yolov5')      
+        
+        if not hasattr(self, 'classificator_model'):
+            self.classificator_model = Classificator(image_size=32, device=device)
+
+        if not hasattr(self, 'stack'):     
+            self.stack = SinkingStack(capacity=10)
+
+        if not hasattr(self, 'yolo_model'): # no YOLO, no other model loaded
+            self.load_models(yolo_model_path, classificator_model_path, class_bindings_path, sign_translation_path, device, runtime_engine)
+
+
+    def load_models(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, device='cuda', runtime_engine=None):
         if runtime_engine is not None:
             self.runtime_engine = runtime_engine
             if self.runtime_engine == 'onnx':
@@ -35,10 +67,6 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
                 self.runtime_engine = 'pytorch'
             else:
                 self.runtime_engine = 'onnx'
-        
-        self.debug_info_element = debug_info_element
-
-        self.log_holder = LogHolder()
 
         # get yolo_model_path without extension
         yolo_model_path, _ = os.path.splitext(yolo_model_path)
@@ -50,54 +78,32 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         elif self.runtime_engine == 'pytorch':
             yolo_model_path = yolo_model_path + ".pt"
             classificator_model_path = classificator_model_path + ".pt"
-            
-        if not os.path.exists('./yolov5'):
-            os.system('git clone https://github.com/ultralytics/yolov5')
-
-        reload_model = False # just one reload
-        redirect_models = False
-
-        if not hasattr(self, 'yolo_model_path'):
-            reload_model = True
-            redirect_models = True
-        else:
-            if self.yolo_model_path != yolo_model_path:
-                reload_model = True
-            if self.device != device:
-                redirect_models = True
 
         self.yolo_model_path = yolo_model_path
         self.classificator_model_path = classificator_model_path
-        self.device = device        
-        	
-        if not hasattr(self, 'classificator_model'): # fix recreating class
-            self.classificator_model = Classificator(image_size=32, device=self.device)
-        
-        if reload_model:
-            self.yolo_model = torch.hub.load('./yolov5', 'custom', path=yolo_model_path, source='local')
-            self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path, engine=self.runtime_engine)
-        
-        if redirect_models:
-            self.redirectModel(self.yolo_model, self.device)
-            self.classificator_model.redirect_model(self.device)
-            
+        self.device = device  
+
+        self.yolo_model = torch.hub.load('./yolov5', 'custom', path=yolo_model_path, source='local')
+        self.classificator_model.load_model(model_path=classificator_model_path, labels_path=class_bindings_path, engine=self.runtime_engine)
+
+        self.redirectModel(self.yolo_model, self.device)
+        self.classificator_model.redirect_model(self.device)
+
         self.writeDebug(f'YOLO model loaded from {yolo_model_path} to {device} device.\n')
 
         self.writeDebug(f'Classificator model loaded from {classificator_model_path}.\n')
 
-        #self.classificator_filter = ClassificatorFilter()
-        self.stack = SinkingStack(capacity=10)
+        self.stack.clear()
 
         self.previous_detections = None
 
         self.sign_translation = {}
 
-        self.frame_count = 0
-
         with open(sign_translation_path, 'r', encoding='utf-8') as f:
             for line in f:
                 code, sign = line.strip().split(',', 1)
                 self.sign_translation[code] = sign
+        
 
     def writeDebug(self, message):
         if self.debug_info_element is not None:
@@ -232,9 +238,9 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
             resized_image = cv2.resize(image, detector_image_size)
             detections = self.detect_signs(model=self.yolo_model, frame=resized_image)
 
-        original_height, original_width = image.shape[:2]
+            original_height, original_width = image.shape[:2]
 
-        detections = self.recalculate_detections(detections, original_height, original_width, detector_image_size)
+            detections = self.recalculate_detections(detections, original_height, original_width, detector_image_size)
 
         detections = self.filter_detected_signs(detections)
 

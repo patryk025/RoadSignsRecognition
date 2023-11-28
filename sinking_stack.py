@@ -15,6 +15,9 @@ class SinkingStack:
     def peek(self):
         if self.stack:
             return self.stack[-1]
+        
+    def clear(self):
+        self.stack = []
 
     def __repr__(self):
         return repr(self.stack)
