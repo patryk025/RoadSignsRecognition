@@ -27,6 +27,9 @@ class SinkingStack:
     def unsubscribe(self, observer):
         self._observers.remove(observer)
 
+    def unsubscribe_all(self):
+        self._observers = []
+
     def notify(self):
         for observer in self._observers:
             observer.update(self)

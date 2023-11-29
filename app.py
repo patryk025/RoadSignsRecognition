@@ -195,7 +195,7 @@ def videoInput(device, src, engine, model_version, frameskip):
             road_sign_recognizer.statistics = statistics
             road_sign_recognizer.audio_component = audio_component
 
-            road_sign_recognizer.recognize_video(videopath, frameskip)
+            road_sign_recognizer.recognize_video(videopath, frameskip, audio_component)
 
 
     elif src == 'Dane testowe':

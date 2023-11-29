@@ -18,10 +18,6 @@ class AudioPlayerStackObserver(Observer):
     def __init__(self, audio_player):
         self.audio_player = audio_player
 
-        self.audio_queue = []
-
-        self.timeout = 30 # seconds
-
     def update(self, stack):
-        sign_code = stack.peek().get('class_name').split(' - ')[0]
-        self.audio_play(self.audio_player.get_audio_base64(sign_code))
+        sign_code = stack.peek().class_label.split(' - ')[0]
+        self.audio_player.play(sign_code)

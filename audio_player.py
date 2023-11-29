@@ -1,9 +1,11 @@
 from pydub import AudioSegment
 from virtual_file import VirtualFile
 import base64
+import asyncio
+import time
 
 class AudioPlayer:
-    def __init__(self):
+    def __init__(self, audio_component):
         self.audio_path = "voice_messages/"
 
         self.sign_codes_bindings = {
@@ -112,6 +114,55 @@ class AudioPlayer:
             }
         }
 
+        self.audio_queue = []
+
+        self.timeout = 30 # seconds
+
+        self.audio_cache = {}
+
+        self.play_async_task = None
+
+        self.audio_component = audio_component
+
+        self.audio_added_times = {}
+
+        self.last_time_played = time.time()
+
+    def play(self, sign_code):
+        if sign_code in self.audio_added_times:
+            if time.time() - self.audio_added_times[sign_code] < self.timeout: # no more in 30 seconds
+                return
+            
+        self.audio_added_times[sign_code] = time.time()
+
+        if not sign_code in self.audio_cache:
+            combined_audio = self.get_audio_for_sign(sign_code)
+            self.audio_cache[sign_code] = {}
+            self.audio_cache[sign_code]['length'] = self.get_audio_length(combined_audio)
+            self.audio_cache[sign_code]['audio'] = self.get_audio_base64(combined_audio)
+
+        self.audio_queue.append(self.audio_cache[sign_code])
+
+        self.play_next_from_queue()
+
+    # adapted from https://discuss.streamlit.io/t/how-to-play-an-audio-file-automatically-generated-using-text-to-speech-in-streamlit/33201/2
+    def audio_play(self, audio_base64):
+        md = f"""
+            <audio controls autoplay="true" style="visibility: hidden;">
+            <source src="data:audio/mp3;base64,{audio_base64}" type="audio/mp3">
+            </audio>
+            """
+        self.audio_component.write(
+            md,
+            unsafe_allow_html=True,
+        )
+
+    def play_next_from_queue(self):
+        if len(self.audio_queue) > 0 and time.time() - self.last_time_played > 1:
+            audio = self.audio_queue.pop(0)
+            length = audio['length']
+            self.audio_play(audio['audio'])
+
     def get_audio_for_sign(self, sign_code):
         paths = self.parse_sign_code(sign_code)
         combined_audio = self.combine_audio(paths)
@@ -128,7 +179,6 @@ class AudioPlayer:
 
         for path in audio_paths:
             if isinstance(path, dict):
-                # Dodanie odpowiedniego pliku z dodatkowego kodu
                 if additional and additional in path:
                     paths.append(self.audio_path + path[additional])
             elif isinstance(path, str):
@@ -136,8 +186,7 @@ class AudioPlayer:
 
         return paths
     
-    def get_audio_base64(self, sign_code):
-        combined_audio = self.get_audio_for_sign(sign_code)
+    def get_audio_base64(self, combined_audio):
 
         virtual_file = VirtualFile()
         combined_audio.export(virtual_file, format="mp3")
@@ -152,3 +201,6 @@ class AudioPlayer:
             audio = AudioSegment.from_file(path)
             combined += audio
         return combined
+    
+    def get_audio_length(self, combined_audio):
+        return combined_audio.duration_seconds

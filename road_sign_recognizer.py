@@ -11,8 +11,9 @@ import base64
 import os
 import markdown
 import re
-from stack_observer import StackObserver
+from stack_observer import StackObserver, AudioPlayerStackObserver
 from video_engine import VideoEngine
+from audio_player import AudioPlayer
 
 class RoadSignRecognizerSingletonMeta(type):
     _instances = {}
@@ -141,18 +142,6 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
         return table_html
     
-    # adapted from https://discuss.streamlit.io/t/how-to-play-an-audio-file-automatically-generated-using-text-to-speech-in-streamlit/33201/2
-    def audio_play(self, audio_base64):
-        md = f"""
-            <audio controls autoplay="true" style="visibility: hidden;">
-            <source src="data:audio/mp3;base64,{audio_base64}" type="audio/mp3">
-            </audio>
-            """
-        self.audio_component.write(
-            md,
-            unsafe_allow_html=True,
-        )
-    
     def add_to_stack(self, detections):
         detections = detections.sort_values(by=['xmin', 'ymin'])
         
@@ -253,8 +242,12 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         detections['ymax'] = detections['ymax'] * original_height / detector_image_size[1]
         return detections
     
-    def recognize_video(self, video_path, manual_frame_skip = 0):
+    def recognize_video(self, video_path, manual_frame_skip = 0, audio_component = None):
         self.log_holder.clear()
+        self.stack.unsubscribe_all()
+        self.audio_stack_observer = AudioPlayerStackObserver(AudioPlayer(audio_component))
+        self.stack.subscribe(self.audio_stack_observer)
+        self.stack.subscribe(self.stack_observer)
         self.video_engine.process(video_path, manual_frame_skip)
 
     def recognize(self, image_path=None, image=None, detector_image_size=(640, 640)):
