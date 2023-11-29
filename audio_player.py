@@ -128,6 +128,8 @@ class AudioPlayer:
 
         self.last_time_played = time.time()
 
+        self.last_length = 0
+
     def play(self, sign_code):
         if sign_code in self.audio_added_times:
             if time.time() - self.audio_added_times[sign_code] < self.timeout: # no more in 30 seconds
@@ -147,10 +149,20 @@ class AudioPlayer:
 
     # adapted from https://discuss.streamlit.io/t/how-to-play-an-audio-file-automatically-generated-using-text-to-speech-in-streamlit/33201/2
     def audio_play(self, audio_base64):
+        print("injecting audio")
+        self.audio_component.write(
+            "",
+            unsafe_allow_html=True,
+        )
         md = f"""
-            <audio controls autoplay="true" style="visibility: hidden;">
-            <source src="data:audio/mp3;base64,{audio_base64}" type="audio/mp3">
+            <audio id="audio-player" controls autoplay="true" style="visibility: hidden;">
+                <source src="data:audio/mp3;base64,{audio_base64}" type="audio/mp3">
             </audio>
+            <script>
+                console.log("playing audio");
+                document.getElementById('audio-player').load();
+                document.getElementById('audio-player').play();
+            </script>
             """
         self.audio_component.write(
             md,
@@ -158,10 +170,12 @@ class AudioPlayer:
         )
 
     def play_next_from_queue(self):
-        if len(self.audio_queue) > 0 and time.time() - self.last_time_played > 1:
+        print(f"{len(self.audio_queue) > 0} {time.time() - self.last_time_played} {self.last_length}")
+        if len(self.audio_queue) > 0 and time.time() - self.last_time_played > 1 + self.last_length:
             audio = self.audio_queue.pop(0)
-            length = audio['length']
+            self.last_length = audio['length']
             self.audio_play(audio['audio'])
+            self.last_time_played = time.time()
 
     def get_audio_for_sign(self, sign_code):
         paths = self.parse_sign_code(sign_code)
