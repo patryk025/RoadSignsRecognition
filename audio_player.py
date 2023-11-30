@@ -37,26 +37,7 @@ class AudioPlayer:
                 "audio_path": [ "nakaz skrętu w prawo.mp3" ]
             },
             "B-33": {
-                "audio_path": [
-                    "ograniczenie prędkości.mp3",
-                    {
-                        "5": "5.mp3",
-                        "10": "10.mp3",
-                        "15": "15.mp3",
-                        "20": "20.mp3",
-                        "30": "30.mp3",
-                        "40": "40.mp3",
-                        "50": "50.mp3",
-                        "60": "60.mp3",
-                        "70": "70.mp3",
-                        "80": "80.mp3",
-                        "90": "90.mp3",
-                        "100": "100.mp3",
-                        "110": "110.mp3",
-                        "120": "120.mp3"
-                    },
-                    "kilometrów na godzinę.mp3",
-                ]
+                "audio_path": [ "ograniczenie prędkości.mp3" ]
             },
             "D-6": {
                 "audio_path": [ "przejście dla pieszych.mp3" ]
