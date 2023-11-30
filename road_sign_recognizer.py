@@ -107,6 +107,8 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
         self.sign_translation = {}
 
+        self.do_ocr = True
+
         with open(sign_translation_path, 'r', encoding='utf-8') as f:
             for line in f:
                 code, sign = line.strip().split(',', 1)
@@ -221,6 +223,29 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
                 ymax = int(row['ymax'])
                 cv2.rectangle(image, (xmin, ymin), (xmax, ymax), (255, 0, 0), 2)
         return image
+
+    def check_signs(self, detections):
+        if detections is None:
+            return None
+        
+        for _, row in detections.iterrows():
+            image = row['image']
+
+            if image is not None:
+                recognized_text = self.ocr_sign(image)
+
+                if len(recognized_text) > 0:
+                    recognized_text = recognized_text[0][1]
+                    print('recognized_text', recognized_text)
+                    # check if text is number or number and t
+                    if recognized_text.isnumeric():
+                        row['class_label'] = f"B-33_{recognized_text}"
+                    elif "t" in recognized_text:
+                        row['class_label'] = f"B-18_{recognized_text}"
+                    else:
+                        row['class_label'] = f"{row['class_label']}_{recognized_text}"
+
+        return detections
     
     def image_to_base64(self, pil_image):
         buffered = BytesIO()
@@ -307,6 +332,10 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
         # sort by class_label
         detections = detections.sort_values(by='class_label')
+
+        detections = self.check_signs(detections)
+
+        print(detections)
 
         #self.classificator_filter.filter(detections, self.frame_count)
 
