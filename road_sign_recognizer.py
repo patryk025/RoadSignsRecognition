@@ -14,6 +14,7 @@ import re
 from stack_observer import StackObserver, AudioPlayerStackObserver
 from video_engine import VideoEngine
 from audio_player import AudioPlayer
+import av
 
 class RoadSignRecognizerSingletonMeta(type):
     _instances = {}
@@ -250,6 +251,11 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
             self.stack.subscribe(self.audio_stack_observer)
             self.stack.subscribe(self.stack_observer)
         self.video_engine.process(video_path, manual_frame_skip)
+
+    def camera_input_video(self, frame):
+        frame = frame.to_ndarray(format="bgr24")
+        detections, frame = self.recognize(image=frame)
+        return av.VideoFrame.from_ndarray(frame, format="bgr24")
 
     def recognize(self, image_path=None, image=None, detector_image_size=(640, 640)):
         if image_path is not None:

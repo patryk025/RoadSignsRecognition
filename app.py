@@ -6,11 +6,8 @@ from io import *
 import streamlit as st
 import torch
 from PIL import Image
-import cv2
-import time
 from road_sign_recognizer import RoadSignRecognizer
-from collections import deque
-import threading
+from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
 debug_log = st.markdown("")
 
@@ -198,15 +195,37 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio):
 
             road_sign_recognizer.recognize_video(videopath, frameskip, audio_component)
 
-
     elif src == 'Dane testowe':
         st.write('Not implemented yet.')
+
+def cameraInput(device, src, engine, model_version):
+    if src == 'Wrzuć swoje dane':
+        road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+
+        road_sign_recognizer.log_holder.clear()
+        road_sign_recognizer.writeDebug('------Debug log------\n')
+    
+        road_sign_recognizer.writeDebug(f'Camera input\n')
+
+        webrtc_ctx = webrtc_streamer(
+            key="road-sign-detection",
+            mode=WebRtcMode.SENDRECV,
+            video_frame_callback=road_sign_recognizer.camera_input_video,
+            media_stream_constraints={"video": True, "audio": False}
+        )
+
+        debug_datatable = st.markdown("")
+
+        road_sign_recognizer.debug_info_element = debug_datatable
+
+    elif src == 'Dane testowe':
+        st.write('Not implemented, because... well, it\'s camera')
 
 
 def main():
     st.sidebar.title('Opcje')
     datasrc = st.sidebar.radio("Wybierz źródło", ['Dane testowe', 'Wrzuć swoje dane'])
-    option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film'], disabled=False)
+    option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film', 'Kamera'], disabled=False)
     if torch.cuda.is_available():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=False, index=1)
     else:
@@ -222,6 +241,8 @@ def main():
         imageInput(deviceoption, datasrc, engineoption, modelversion)
     elif option == "Film":
         videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip, playaudio)
+    elif option == "Kamera":
+        cameraInput(deviceoption, datasrc, engineoption, modelversion)
 
 if __name__ == '__main__':
     main()
