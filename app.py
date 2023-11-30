@@ -165,7 +165,7 @@ def imageInput(device, src, engine, model_version):
                     img_ = Image.open(outputpath)
                     st.image(img_, caption='Wynik z YOLO')
 
-def videoInput(device, src, engine, model_version, frameskip):
+def videoInput(device, src, engine, model_version, frameskip, playaudio):
     global stop_observer
     stop_observer = False
     if src == 'Wrzuć swoje dane':
@@ -186,14 +186,15 @@ def videoInput(device, src, engine, model_version, frameskip):
             road_sign_recognizer.writeDebug(f'Video saved at: {videopath}\n')
 
             statistics = st.empty()
-            audio_component = st.markdown("")
+            if playaudio:
+                audio_component = st.markdown("")
+                road_sign_recognizer.audio_component = audio_component
             frame_holder = st.empty()
             debug_datatable = st.markdown("")
 
             road_sign_recognizer.debug_info_element = debug_datatable
             road_sign_recognizer.frame_holder = frame_holder
             road_sign_recognizer.statistics = statistics
-            road_sign_recognizer.audio_component = audio_component
 
             road_sign_recognizer.recognize_video(videopath, frameskip, audio_component)
 
@@ -213,13 +214,14 @@ def main():
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
     frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=30, value=0)
+    playaudio = st.sidebar.checkbox("Odtwarzaj audio", value=False)
 
     st.header('Polish Signs Detection Model Demo')
     st.subheader('Testowe GUI dla modelu rozpoznawania znaków')
     if option == "Obraz":
         imageInput(deviceoption, datasrc, engineoption, modelversion)
     elif option == "Film":
-        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip)
+        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip, playaudio)
 
 if __name__ == '__main__':
     main()

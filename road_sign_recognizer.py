@@ -244,10 +244,11 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
     
     def recognize_video(self, video_path, manual_frame_skip = 0, audio_component = None):
         self.log_holder.clear()
-        self.stack.unsubscribe_all()
-        self.audio_stack_observer = AudioPlayerStackObserver(AudioPlayer(audio_component))
-        self.stack.subscribe(self.audio_stack_observer)
-        self.stack.subscribe(self.stack_observer)
+        if audio_component is not None:
+            self.stack.unsubscribe_all()
+            self.audio_stack_observer = AudioPlayerStackObserver(AudioPlayer(audio_component))
+            self.stack.subscribe(self.audio_stack_observer)
+            self.stack.subscribe(self.stack_observer)
         self.video_engine.process(video_path, manual_frame_skip)
 
     def recognize(self, image_path=None, image=None, detector_image_size=(640, 640)):
