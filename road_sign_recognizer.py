@@ -33,15 +33,20 @@ class RoadSignRecognizerSingletonMeta(type):
             sign_translation_path = kwargs.get('sign_translation_path')
             device = kwargs.get('device')
             runtime_engine = kwargs.get('runtime_engine') 
+            detection_confidence = kwargs.get('detection_confidence')
+            classification_confidence = kwargs.get('classification_confidence')
 
             if yolo_model_path != cls._instances[cls].yolo_model_path or device != cls._instances[cls].device or runtime_engine != cls._instances[cls].runtime_engine:
                 print("Reloading model...")
                 instance.load_models(yolo_model_path, classificator, class_bindings_path, sign_translation_path, device, runtime_engine)
+
+            instance.detection_confidence = detection_confidence
+            instance.classification_confidence = classification_confidence
             
         return cls._instances[cls]
 
 class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
-    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None):
+    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None, detection_confidence=0.5, classification_confidence=0.5):
         self.debug_info_element = debug_info_element
 
         if not hasattr(self, 'log_holder'):
@@ -65,6 +70,9 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
         if not hasattr(self, 'video_engine'):
             self.video_engine = VideoEngine(self)
+
+        self.detection_confidence = detection_confidence
+        self.classification_confidence = classification_confidence
 
     def load_models(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, device='cuda', runtime_engine=None):
         if runtime_engine is not None:
@@ -229,10 +237,10 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         pil_image.save(buffered, format="JPEG")
         return base64.b64encode(buffered.getvalue()).decode()
 
-    def filter_classifications(self, classifications):
+    def filter_classifications(self, classifications, min_confidence=0.5):
         if classifications is None:
             return None
-        return classifications[classifications.class_confidence > 0.5]
+        return classifications[classifications.class_confidence > min_confidence]
     
     def recalculate_detections(self, detections, original_height, original_width, detector_image_size):
         if detections is None:
@@ -269,7 +277,7 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
 
             detections = self.recalculate_detections(detections, original_height, original_width, detector_image_size)
 
-        detections = self.filter_detected_signs(detections)
+        detections = self.filter_detected_signs(detections, min_confidence=self.detection_confidence)
 
         #self.frame_count += 1
 
@@ -307,7 +315,7 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         detections['class_confidence'] = probs
         detections.insert(0, 'image', images_to_analyze)
 
-        detections = self.filter_classifications(detections)
+        detections = self.filter_classifications(detections, min_confidence=self.classification_confidence)
 
         # round probs to 2 decimals
         detections['class_confidence'] = detections['class_confidence'].apply(lambda x: f"{round(x*100, 2)} %")
