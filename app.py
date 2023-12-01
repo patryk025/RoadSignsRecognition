@@ -96,12 +96,12 @@ def calculate_stats(frame_time, video_fps):
     return mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low
 
 
-def imageInput(device, src, engine, model_version):
+def imageInput(device, src, engine, model_version, detection_confidence, classification_confidence):
     if src == 'Wrzuć swoje dane':
         image_file = st.file_uploader("Wrzuć obraz", type=['png', 'jpeg', 'jpg'])
         col1, col2 = st.columns(2)
         if image_file is not None:
-            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
             
             road_sign_recognizer.log_holder.clear()
             road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -144,7 +144,7 @@ def imageInput(device, src, engine, model_version):
                 st.image(img, caption='Wybrany obraz', use_column_width='always')
             with col2:
                 if image_file is not None and submit:
-                    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+                    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
                     
                     road_sign_recognizer.log_holder.clear()
                     road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -163,15 +163,15 @@ def imageInput(device, src, engine, model_version):
                     img_ = Image.open(outputpath)
                     st.image(img_, caption='Wynik z YOLO')
 
-def videoInput(device, src, engine, model_version, frameskip, playaudio):
+def videoInput(device, src, engine, model_version, frameskip, playaudio, detection_confidence, classification_confidence):
     global stop_observer
     stop_observer = False
     if src == 'Wrzuć swoje dane':
         video_file = st.file_uploader("Wrzuć film", type=['mp4', 'avi', 'mov', 'mpeg'])
         col1 = st.columns(1)
         if video_file is not None:
-            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
-
+            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
+    
             road_sign_recognizer.log_holder.clear()
             road_sign_recognizer.writeDebug('------Debug log------\n')
         
@@ -199,11 +199,9 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio):
     elif src == 'Dane testowe':
         st.write('Not implemented yet.')
 
-def cameraInput(device, src, engine, model_version):
+def cameraInput(device, src, engine, model_version, detection_confidence, classification_confidence):
     if src == 'Wrzuć swoje dane':
         road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
-
-        road_sign_recognizer.stack.unsubscribe_all()
 
         road_sign_recognizer.log_holder.clear()
         road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -236,16 +234,18 @@ def main():
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
     frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=30, value=0)
+    detconfidence = st.sidebar.slider("Prawdopodobienstwo detekcji:", min_value=0.0, max_value=1.0, value=0.5)
+    classconfidence = st.sidebar.slider("Prawdopodobienstwo klasyfikacji:", min_value=0.0, max_value=1.0, value=0.5)
     playaudio = st.sidebar.checkbox("Odtwarzaj audio", value=False)
 
     st.header('Polish Signs Detection Model Demo')
     st.subheader('Testowe GUI dla modelu rozpoznawania znaków')
     if option == "Obraz":
-        imageInput(deviceoption, datasrc, engineoption, modelversion)
+        imageInput(deviceoption, datasrc, engineoption, modelversion, detconfidence, classconfidence)
     elif option == "Film":
-        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip, playaudio)
+        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip, playaudio, detconfidence, classconfidence)
     elif option == "Kamera":
-        cameraInput(deviceoption, datasrc, engineoption, modelversion)
+        cameraInput(deviceoption, datasrc, engineoption, modelversion, detconfidence, classconfidence)
 
 if __name__ == '__main__':
     main()
