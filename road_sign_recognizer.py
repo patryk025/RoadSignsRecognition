@@ -255,6 +255,9 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
     def camera_input_video(self, frame):
         frame = frame.to_ndarray(format="bgr24")
         detections, frame = self.recognize(image=frame)
+
+        frame = np.array(frame)
+
         return av.VideoFrame.from_ndarray(frame, format="bgr24")
 
     def recognize(self, image_path=None, image=None, detector_image_size=(640, 640)):

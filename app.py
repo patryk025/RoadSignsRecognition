@@ -9,6 +9,7 @@ from PIL import Image
 from road_sign_recognizer import RoadSignRecognizer
 from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
+
 debug_log = st.markdown("")
 
 detection_model_path = 'models/detection/{version}/best.pt'
@@ -170,7 +171,7 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio):
         col1 = st.columns(1)
         if video_file is not None:
             road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
-    
+
             road_sign_recognizer.log_holder.clear()
             road_sign_recognizer.writeDebug('------Debug log------\n')
         
@@ -201,6 +202,8 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio):
 def cameraInput(device, src, engine, model_version):
     if src == 'Wrzuć swoje dane':
         road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+
+        road_sign_recognizer.stack.unsubscribe_all()
 
         road_sign_recognizer.log_holder.clear()
         road_sign_recognizer.writeDebug('------Debug log------\n')
