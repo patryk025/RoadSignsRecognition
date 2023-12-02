@@ -53,7 +53,7 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
             self.log_holder = LogHolder()        
             
         if not os.path.exists('./yolov5'):
-            os.system('git clone https://github.com/ultralytics/yolov5')      
+            os.system('git clone https://github.com/neuralmagic/yolov5')      
         
         if not hasattr(self, 'classificator_model'):
             self.classificator_model = Classificator(image_size=32, device=device)
