@@ -105,8 +105,9 @@ class VideoEngine(metaclass=VideoEngineSingletonMeta):
             self.current_processing_time = frame_time
 
     def try_to_play_audio(self):
-        if self.recognizer.audio_stack_observer is not None:
-            self.recognizer.audio_stack_observer.audio_player.play_next_from_queue()
+        if hasattr(self.recognizer, "audio_stack_observer"):
+            if self.recognizer.audio_stack_observer is not None:
+                self.recognizer.audio_stack_observer.audio_player.play_next_from_queue()
 
     def process(self, video_path, manual_frame_skip):
         video_stream = cv2.VideoCapture(video_path)

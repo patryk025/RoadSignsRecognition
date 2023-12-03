@@ -187,6 +187,9 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio, detecti
             if playaudio:
                 audio_component = st.markdown("")
                 road_sign_recognizer.audio_component = audio_component
+            else:
+                road_sign_recognizer.audio_component = None
+                audio_component = None
             frame_holder = st.empty()
             debug_datatable = st.markdown("")
 
@@ -226,16 +229,16 @@ def cameraInput(device, src, engine, model_version, detection_confidence, classi
 def main():
     st.sidebar.title('Opcje')
     datasrc = st.sidebar.radio("Wybierz źródło", ['Dane testowe', 'Wrzuć swoje dane'])
-    option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film', 'Kamera'], disabled=False)
+    option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film'], disabled=False)
     if torch.cuda.is_available():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=False, index=1)
     else:
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=True, index=0)
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
-    frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=30, value=0)
-    detconfidence = st.sidebar.slider("Prawdopodobienstwo detekcji:", min_value=0.0, max_value=1.0, value=0.5)
-    classconfidence = st.sidebar.slider("Prawdopodobienstwo klasyfikacji:", min_value=0.0, max_value=1.0, value=0.5)
+    frameskip = st.sidebar.slider("Krok przesuwania wideo (0 włącza dynamiczne pomijanie klatek):", min_value=0, max_value=30, value=0)
+    detconfidence = st.sidebar.slider("Prawdopodobieństwo detekcji:", min_value=0.0, max_value=1.0, value=0.5)
+    classconfidence = st.sidebar.slider("Prawdopodobieństwo klasyfikacji:", min_value=0.0, max_value=1.0, value=0.5)
     playaudio = st.sidebar.checkbox("Odtwarzaj audio", value=False)
 
     st.header('Polish Signs Detection Model Demo')
