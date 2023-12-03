@@ -15,6 +15,11 @@ from stack_observer import StackObserver, AudioPlayerStackObserver
 from video_engine import VideoEngine
 from audio_player import AudioPlayer
 import av
+import sys
+try:
+    import torch_directml
+except:
+    pass
 
 class RoadSignRecognizerSingletonMeta(type):
     _instances = {}
@@ -49,6 +54,8 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
     def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None, detection_confidence=0.5, classification_confidence=0.5):
         self.debug_info_element = debug_info_element
 
+        device = self.map_device(device)
+
         if not hasattr(self, 'log_holder'):
             self.log_holder = LogHolder()        
             
@@ -74,7 +81,28 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
         self.detection_confidence = detection_confidence
         self.classification_confidence = classification_confidence
 
+    def map_device(self, device):
+        if device == 'cuda':
+            return 'cuda'
+        elif device == 'cpu':
+            return 'cpu'
+        elif device == 'dml':
+            if 'torch_directml' in sys.modules:
+                if torch_directml.is_available():
+                    try:
+                        torch.device('dml')
+                        return 'dml'
+                    except:
+                        dml = torch_directml.device() # fallback
+                        return dml
+                else:
+                    return 'cpu'
+        else:
+            return 'cpu'
+
     def load_models(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, device='cuda', runtime_engine=None):
+        device = self.map_device(device)
+        
         if runtime_engine is not None:
             self.runtime_engine = runtime_engine
             if self.runtime_engine == 'onnx':

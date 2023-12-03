@@ -227,10 +227,20 @@ def main():
     st.sidebar.title('Opcje')
     datasrc = st.sidebar.radio("Wybierz źródło", ['Dane testowe', 'Wrzuć swoje dane'])
     option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film', 'Kamera'], disabled=False)
+    devices_list = ['cpu']
+    device_index = 0
     if torch.cuda.is_available():
-        deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=False, index=1)
-    else:
-        deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=True, index=0)
+        devices_list.append('cuda')
+        device_index = 1
+    try:
+        import torch_directml
+
+        if torch_directml.is_available():
+            devices_list.append('dml')
+            device_index = 1
+    except:
+        pass
+    deviceoption = st.sidebar.radio("Uruchom modele na:", devices_list, disabled=False, index=device_index)
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
     frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=30, value=0)
