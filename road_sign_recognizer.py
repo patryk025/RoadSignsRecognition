@@ -65,6 +65,13 @@ class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
             self.stack_observer = StackObserver(self.writeDebug)
             self.stack.subscribe(self.stack_observer)
 
+        if not hasattr(self, 'audio_stack_observer') and hasattr(self, 'audio_component'):
+            if self.audio_component is not None:
+                self.audio_stack_observer = AudioPlayerStackObserver(AudioPlayer(self.audio_component))
+                self.stack.subscribe(self.audio_stack_observer)
+            else:
+                self.audio_stack_observer = None
+
         if not hasattr(self, 'yolo_model'): # no YOLO, no other model loaded
             self.load_models(yolo_model_path, classificator_model_path, class_bindings_path, sign_translation_path, device, runtime_engine)
 
