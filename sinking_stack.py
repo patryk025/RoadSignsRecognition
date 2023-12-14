@@ -16,7 +16,10 @@ class SinkingStack:
         
     def peek(self):
         if self.stack:
-            return self.stack[-1]
+            try:
+                return self.stack[-1]
+            except:
+                return None
         
     def clear(self):
         self.stack = []

@@ -8,6 +8,7 @@ import torch
 from PIL import Image
 from road_sign_recognizer import RoadSignRecognizer
 from streamlit_webrtc import webrtc_streamer, WebRtcMode
+import time
 
 
 debug_log = st.markdown("")
@@ -204,7 +205,9 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio, detecti
 
 def cameraInput(device, src, engine, model_version, detection_confidence, classification_confidence):
     if src == 'Wrzuć swoje dane':
-        road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine)
+        road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
+
+        road_sign_recognizer.stack.unsubscribe_all()
 
         road_sign_recognizer.log_holder.clear()
         road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -215,12 +218,22 @@ def cameraInput(device, src, engine, model_version, detection_confidence, classi
             key="road-sign-detection",
             mode=WebRtcMode.SENDRECV,
             video_frame_callback=road_sign_recognizer.camera_input_video,
-            media_stream_constraints={"video": True, "audio": False}
+            media_stream_constraints={"video": True, "audio": False},
+            async_processing=True,
         )
 
         debug_datatable = st.markdown("")
 
         road_sign_recognizer.debug_info_element = debug_datatable
+
+        last_last_stack_element = road_sign_recognizer.stack.peek()
+
+        while webrtc_ctx.state.playing:
+            last_stack_element = road_sign_recognizer.stack.peek()
+            if last_stack_element != last_last_stack_element:
+                road_sign_recognizer.writeDebug(road_sign_recognizer.stack.print())
+                last_last_stack_element = last_stack_element
+                time.sleep(0.1)
 
     elif src == 'Dane testowe':
         st.write('Not implemented, because... well, it\'s camera')
@@ -229,6 +242,7 @@ def cameraInput(device, src, engine, model_version, detection_confidence, classi
 def main():
     st.sidebar.title('Opcje')
     datasrc = st.sidebar.radio("Wybierz źródło", ['Dane testowe', 'Wrzuć swoje dane'])
+    #option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film', 'Kamera'], disabled=False)
     option = st.sidebar.radio("Rodzaj danych wejściowych", ['Obraz', 'Film'], disabled=False)
     if torch.cuda.is_available():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=False, index=1)
