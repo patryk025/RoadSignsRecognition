@@ -46,14 +46,17 @@ class RoadSignRecognizerSingletonMeta(type):
         return cls._instances[cls]
 
 class RoadSignRecognizer(metaclass=RoadSignRecognizerSingletonMeta):
-    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None, detection_confidence=0.5, classification_confidence=0.5):
+    def __init__(self, yolo_model_path, classificator_model_path, class_bindings_path=None, sign_translation_path=None, debug_info_element=None, device='cuda', runtime_engine=None, detection_confidence=0.5, classification_confidence=0.5, use_sparseml=False):
         self.debug_info_element = debug_info_element
 
         if not hasattr(self, 'log_holder'):
             self.log_holder = LogHolder()        
+
+        if not os.path.exists('./yolov5_sparseml'):
+            os.system('git clone https://github.com/neuralmagic/yolov5 yolov5_sparseml')      
             
         if not os.path.exists('./yolov5'):
-            os.system('git clone https://github.com/neuralmagic/yolov5')      
+            os.system('git clone https://github.com/ultralytics/yolov5')      
         
         if not hasattr(self, 'classificator_model'):
             self.classificator_model = Classificator(image_size=32, device=device)

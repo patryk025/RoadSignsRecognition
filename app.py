@@ -102,7 +102,7 @@ def imageInput(device, src, engine, model_version, detection_confidence, classif
         image_file = st.file_uploader("Wrzuć obraz", type=['png', 'jpeg', 'jpg'])
         col1, col2 = st.columns(2)
         if image_file is not None:
-            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
+            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence, use_sparseml=sparseml)
             
             road_sign_recognizer.log_holder.clear()
             road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -145,7 +145,7 @@ def imageInput(device, src, engine, model_version, detection_confidence, classif
                 st.image(img, caption='Wybrany obraz', use_column_width='always')
             with col2:
                 if image_file is not None and submit:
-                    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
+                    road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence, use_sparseml=sparseml)
                     
                     road_sign_recognizer.log_holder.clear()
                     road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -171,7 +171,7 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio, detecti
         video_file = st.file_uploader("Wrzuć film", type=['mp4', 'avi', 'mov', 'mpeg'])
         col1 = st.columns(1)
         if video_file is not None:
-            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
+            road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence, use_sparseml=sparseml)
     
             road_sign_recognizer.log_holder.clear()
             road_sign_recognizer.writeDebug('------Debug log------\n')
@@ -202,7 +202,7 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio, detecti
 
 def cameraInput(device, src, engine, model_version, detection_confidence, classification_confidence, sparseml):
     if src == 'Wrzuć swoje dane':
-        road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
+        road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence, use_sparseml=sparseml)
 
         road_sign_recognizer.log_holder.clear()
         road_sign_recognizer.writeDebug('------Debug log------\n')
