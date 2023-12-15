@@ -9,6 +9,8 @@ from PIL import Image
 from road_sign_recognizer import RoadSignRecognizer
 from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
+import platform
+
 debug_log = st.markdown("")
 
 detection_model_path = 'models/detection/{version}/best.pt'
@@ -95,7 +97,7 @@ def calculate_stats(frame_time, video_fps):
     return mean_frame_time, max_frame_time, min_frame_time, current_fps, average_fps, one_percent_low, point_one_percent_low
 
 
-def imageInput(device, src, engine, model_version, detection_confidence, classification_confidence):
+def imageInput(device, src, engine, model_version, detection_confidence, classification_confidence, sparseml):
     if src == 'Wrzuć swoje dane':
         image_file = st.file_uploader("Wrzuć obraz", type=['png', 'jpeg', 'jpg'])
         col1, col2 = st.columns(2)
@@ -162,7 +164,7 @@ def imageInput(device, src, engine, model_version, detection_confidence, classif
                     img_ = Image.open(outputpath)
                     st.image(img_, caption='Wynik z YOLO')
 
-def videoInput(device, src, engine, model_version, frameskip, playaudio, detection_confidence, classification_confidence):
+def videoInput(device, src, engine, model_version, frameskip, playaudio, detection_confidence, classification_confidence, sparseml):
     global stop_observer
     stop_observer = False
     if src == 'Wrzuć swoje dane':
@@ -198,7 +200,7 @@ def videoInput(device, src, engine, model_version, frameskip, playaudio, detecti
     elif src == 'Dane testowe':
         st.write('Not implemented yet.')
 
-def cameraInput(device, src, engine, model_version, detection_confidence, classification_confidence):
+def cameraInput(device, src, engine, model_version, detection_confidence, classification_confidence, sparseml):
     if src == 'Wrzuć swoje dane':
         road_sign_recognizer = RoadSignRecognizer(yolo_model_path=detection_model_path.format(version=model_version), classificator_model_path=classification_model_path.format(version=model_version), class_bindings_path=labels_path.format(version=model_version), sign_translation_path="translator_znaki.csv", debug_info_element=debug_log, device=device, runtime_engine=engine, detection_confidence=detection_confidence, classification_confidence=classification_confidence)
 
@@ -221,6 +223,13 @@ def cameraInput(device, src, engine, model_version, detection_confidence, classi
     elif src == 'Dane testowe':
         st.write('Not implemented, because... well, it\'s camera')
 
+def is_sparseml_available():
+    try:
+        import sparseml
+        return True
+    except ImportError:
+        return False
+
 
 def main():
     st.sidebar.title('Opcje')
@@ -230,6 +239,8 @@ def main():
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=False, index=1)
     else:
         deviceoption = st.sidebar.radio("Uruchom modele na:", ['cpu', 'cuda'], disabled=True, index=0)
+    os = platform.system()
+    usesparseml = st.sidebar.checkbox(f"Użyj SparseML { ' (niedostępne w systemie Windows)' if os == 'Windows' else ''}", value=is_sparseml_available(), disabled=not is_sparseml_available())
     engineoption = st.sidebar.radio("Środowisko wykonawcze:", ['pytorch', 'onnx'], index=0)
     modelversion = st.sidebar.radio("Wersja modeli:", ['v1', 'v2'], index=1)
     frameskip = st.sidebar.slider("Krok przesuwania wideo:", min_value=0, max_value=30, value=0)
@@ -240,11 +251,11 @@ def main():
     st.header('Polish Signs Detection Model Demo')
     st.subheader('Testowe GUI dla modelu rozpoznawania znaków')
     if option == "Obraz":
-        imageInput(deviceoption, datasrc, engineoption, modelversion, detconfidence, classconfidence)
+        imageInput(deviceoption, datasrc, engineoption, modelversion, detconfidence, classconfidence, usesparseml)
     elif option == "Film":
-        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip, playaudio, detconfidence, classconfidence)
+        videoInput(deviceoption, datasrc, engineoption, modelversion, frameskip, playaudio, detconfidence, classconfidence, usesparseml)
     elif option == "Kamera":
-        cameraInput(deviceoption, datasrc, engineoption, modelversion, detconfidence, classconfidence)
+        cameraInput(deviceoption, datasrc, engineoption, modelversion, detconfidence, classconfidence, usesparseml)
 
 if __name__ == '__main__':
     main()
