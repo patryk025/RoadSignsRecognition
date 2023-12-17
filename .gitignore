@@ -161,13 +161,17 @@ cython_debug/
 
 # my working directories
 annotations/
+annotations.old/
 labels/
+labels.old/
 trasa_do_obrobienia/
 yolov5/
 data/
 images/
+images.old/
 traffic_classifier.h5
 test_rozpoznawanie
-best.pt
 runs
 saved_models
+saved_models_v1
+voice_messages

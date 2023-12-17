@@ -12,7 +12,7 @@ def main():
 
     trainloader, valloader, testloader = dataset.loader(batch_size=64, shuffle=True, num_workers=2)
 
-    num_of_classes = len(dataset.dataset.classes)
+    num_of_classes = dataset.no_of_classes
 
     print("Number of classes:", num_of_classes)
 

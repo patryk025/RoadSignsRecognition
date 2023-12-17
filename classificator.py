@@ -7,6 +7,11 @@ from torchinfo import summary
 from PIL import Image
 from torchvision import transforms
 import numpy as np
+import re
+import torch.nn.functional as F
+import onnxruntime
+import json
+from scipy.special import softmax
 
 class Classificator:
     class ConvNet(nn.Module):
@@ -43,11 +48,14 @@ class Classificator:
             x = self.classifier(x)
             return x
         
-        def summary(self, image_size):
-            summary(self, (64, 3, image_size, image_size))
+        def summary(self, image_size, device):
+            summary(self, input_size=(64, 3, image_size, image_size), device=device)
 
-    def __init__(self, num_classes=10, image_size=32):
-        self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    def __init__(self, num_classes=10, image_size=32, device=None):
+        if device is not None:
+            self.device = device
+        else:
+            self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
         self.model = Classificator.ConvNet(num_classes, image_size)
         self.model.to(self.device)
@@ -60,6 +68,7 @@ class Classificator:
         self.save_dir = "saved_models"
         self.epoch = 0
         self.total_iterations = 0
+        self.engine = "pytorch" # default engine
 
     def image_to_tensor(self, image):
         transform = transforms.Compose([
@@ -76,6 +85,9 @@ class Classificator:
         if isinstance(image, np.ndarray):
             image = Image.fromarray(image)
 
+        # convert to RGB
+        image = image.convert("RGB")
+
         if isinstance(image, Image.Image):
             image = transform(image)
 
@@ -83,11 +95,16 @@ class Classificator:
             image = torch.tensor(image, dtype=torch.float32)
 
         return image
+    
+    def redirect_model(self, device):
+        self.model = self.model.to(device)
+        self.device = device
+
 
     def classify(self, image):
         if isinstance(image, list):
             if len(image) == 0:
-                return []
+                return ([], [])
             images = []
             for img in image:
                 img = self.image_to_tensor(img)
@@ -99,16 +116,34 @@ class Classificator:
             if len(image.shape) == 3:
                 image = image.unsqueeze(0)
 
-        image = image.to(self.device)
-        outputs = self.model(image)
-        _, predicted = torch.max(outputs, 1)
+        # do the inference
+        if isinstance(self.model, onnxruntime.InferenceSession):
+            # ONNX Runtime
+            image = image.numpy()
+            inputs = {self.model.get_inputs()[0].name: image}
+            outputs = self.model.run(None, inputs)
+            probabilities = softmax(outputs[0], axis=1)
+        else:
+            # PyTorch
+            image = image.to(self.device)
+            outputs = self.model(image)
+            probabilities = torch.nn.functional.softmax(outputs, dim=1).detach().cpu().numpy()
 
-        predicted_classes_idx = predicted.tolist()
-        predicted_classes = [self.classifier_labels[idx] for idx in predicted_classes_idx]
+        predicted_classes_idx = np.argmax(probabilities, axis=1)
+        max_probs = np.max(probabilities, axis=1)
+        max_probs = max_probs.tolist()        
 
-        return predicted_classes
+        if len(self.classifier_labels) > 0:
+            predicted_classes = [self.classifier_labels[idx] for idx in predicted_classes_idx]
+        else:
+            predicted_classes = predicted_classes_idx.tolist()
+
+        return predicted_classes, max_probs
 
     def test_model(self, dataloader):
+        if self.engine != "pytorch":
+            print("Engine is not PyTorch. Testing is not supported yet.")
+            return
         self.model.eval()
         total_loss = 0.0
         correct = 0
@@ -131,7 +166,11 @@ class Classificator:
         return avg_loss, accuracy
 
     def train(self, dataloaders = None, epochs = 10, early_stop = False, patience=5):
-        self.model.summary(self.image_size)
+        if self.engine != "pytorch":
+            print("Engine is not PyTorch. Training is not supported yet.")
+            return
+        
+        self.model.summary(self.image_size, self.device)
 
         if dataloaders is None:
             print("No dataloader provided. Aborting...")
@@ -193,7 +232,6 @@ class Classificator:
 
                 if avg_val_loss < best_val_loss:
                     best_val_loss = avg_val_loss
-                    torch.save(self.model.state_dict(), f'{self.save_dir}/best_model.pth')
                     self.save_models(custom_name="best_model", final=True)
                     epochs_no_improve = 0
                 elif early_stop:
@@ -225,7 +263,7 @@ class Classificator:
             
         self.save_models(custom_name="final_model", final=True)
 
-    def save_models(self, custom_name = None, final = False):
+    def save_models(self, custom_name = None, final = False, convert_to_onnx = False):
         metadata = {
             'n_classes': self.num_classes,
             'epochs': self.epoch,
@@ -237,49 +275,100 @@ class Classificator:
         else:
             name = f"model_epoch_{self.epoch}_iter_{self.total_iterations}"
 
-        if final:
-            torch.save({
-                'model_state_dict': self.model.state_dict(),
-                'metadata': metadata
-            }, os.path.join(self.save_dir, f"{name}.pt"))
+        if not convert_to_onnx:
+            if final:
+                torch.save({
+                    'model_state_dict': self.model.state_dict(),
+                    'metadata': metadata
+                }, os.path.join(self.save_dir, f"{name}.pt"))
+            else:
+                torch.save({
+                    'model_state_dict': self.model.state_dict(),
+                    'optimizer_state_dict': self.optimizer.state_dict(),
+                    'metadata': metadata
+                }, os.path.join(self.save_dir, f"{name}.pt"))
         else:
-            torch.save({
-                'model_state_dict': self.model.state_dict(),
-                'optimizer_state_dict': self.optimizer.state_dict(),
-                'metadata': metadata
-            }, os.path.join(self.save_dir, f"{name}.pt"))
+            # TODO: add support for final and non-final models
+            metadata_json = json.dumps(metadata)
+            with open(os.path.join(self.save_dir, f"{name}_metadata.json"), "w") as json_file:
+                json_file.write(metadata_json)
 
-    def load_model(self, model_path, labels_path):
-        model = torch.load(model_path)
+            torch.onnx.export(self.model,
+                                torch.randn(1, 3, self.image_size, self.image_size),
+                                os.path.join(self.save_dir, f"{name}.onnx"),
+                                export_params=True,
+                                opset_version=11,
+                                do_constant_folding=True,
+                                input_names=['input'],
+                                output_names=['output'],
+                                dynamic_axes={'input': {0: 'batch_size'},
+                                            'output': {0: 'batch_size'}})
 
-        self.num_classes = model['metadata']['n_classes']
+    def load_model(self, model_path, labels_path, engine):
+        self.engine = engine
 
-        # resize last layer
-        num_ftrs = self.model.classifier[-1].in_features
-        self.model.classifier[-1] = nn.Linear(num_ftrs, self.num_classes)
+        print(f'Loading model from {model_path} in {engine}...')
+        if engine == 'pytorch':
+            model = torch.load(model_path, map_location=self.device)
 
-        self.model.load_state_dict(model['model_state_dict'])
-        try:
-            self.optimizer.load_state_dict(model['optimizer_state_dict'])
-        except:
-            pass
+            self.num_classes = model['metadata']['n_classes']
 
-        self.epoch = model['metadata']['epochs']
-        self.total_iterations = model['metadata']['total_iterations']
+            # resize last layer
+            num_ftrs = self.model.classifier[-1].in_features
+            self.model.classifier[-1] = nn.Linear(num_ftrs, self.num_classes)
 
-        self.model.to(self.device)
-        self.criterion.to(self.device)
+            self.model.load_state_dict(model['model_state_dict'])
+            try:
+                self.optimizer.load_state_dict(model['optimizer_state_dict'])
+            except:
+                pass
 
-        for state in self.optimizer.state.values():
-            for k, v in state.items():
-                if isinstance(v, torch.Tensor):
-                    state[k] = v.to(self.device)
+            self.epoch = model['metadata']['epochs']
+            self.total_iterations = model['metadata']['total_iterations']
 
+            self.model.to(self.device)
+            self.criterion.to(self.device)
+
+            for state in self.optimizer.state.values():
+                for k, v in state.items():
+                    if isinstance(v, torch.Tensor):
+                        state[k] = v.to(self.device)
+
+        elif engine == 'onnx':
+            self.model = onnxruntime.InferenceSession(model_path)
+            
+            # check if metadata file exists
+            if os.path.exists(model_path.replace('.onnx', '_metadata.json')):
+                metadata = json.load(open(model_path.replace('.onnx', '_metadata.json'), 'r'))
+                self.num_classes = metadata['n_classes']
+                self.epoch = metadata['epochs']
+                self.total_iterations = metadata['total_iterations']
+            else:
+                # fallback
+                print('No metadata file found, trying guessing from model...')
+                
+                output_shape = self.model.get_outputs()[0].shape
+                self.num_classes = output_shape[-1]
+
+                print('Number of classes:', self.num_classes)
+
+                self.epoch = 0
+                self.total_iterations = 0
+                    
+        else:
+            raise ValueError("Unsupported model format")
+        
         self.classifier_labels = {}
+        
+        if labels_path:
+            with open(labels_path, "r") as f:
+                for line in f:
+                    idx, label = line.strip().split(",")
+                    label = re.sub(r'-B-', '/', label)
+                    label = re.sub(r'-C-', '/', label)
+                    self.classifier_labels[int(idx)] = label
 
-        with open(labels_path, "r") as f:
-            for line in f:
-                idx, label = line.strip().split(",")
-                self.classifier_labels[int(idx)] = label
-
-        self.model.summary(self.image_size)
+        if engine == 'pytorch':
+            self.model.summary(self.image_size, self.device)
+        else:
+            print("Summary is not supported for ONNX model yet")
